@@ -1,0 +1,78 @@
+---
+# Validate the obtained OAuth token
+
+- name: Skip validation if token was already valid
+  debug:
+    msg: "Existing valid token found - skipping validation"
+  when: gdrive_token_valid | default(false)
+
+- name: Validate new token
+  block:
+    - name: Ensure config directory exists
+      file:
+        path: "{{ gdrive_config_dir }}"
+        state: directory
+        mode: '0700'
+
+    - name: Create temporary rclone config for testing
+      template:
+        src: rclone.conf.j2
+        dest: "{{ gdrive_config_dir }}/rclone.conf.test"
+        mode: '0600'
+      vars:
+        test_config: true
+
+    - name: Test token by listing root
+      command: >
+        {{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}: --max-depth 0
+        --config {{ gdrive_config_dir }}/rclone.conf.test
+      register: token_validation
+      changed_when: false
+      environment:
+        PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+    - name: Token validation successful
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          OAuth Token Validated Successfully!
+          ══════════════════════════════════════════════════════════════
+          Method: {{ gdrive_oauth_method_used }}
+          Remote: {{ gdrive_remote_name }}
+          Access: Google Drive root directory accessible
+          ══════════════════════════════════════════════════════════════
+
+    - name: Set validation success fact
+      set_fact:
+        gdrive_token_validated: true
+
+    - name: Remove test config (will be replaced with final config)
+      file:
+        path: "{{ gdrive_config_dir }}/rclone.conf.test"
+        state: absent
+
+  rescue:
+    - name: Clean up failed test config
+      file:
+        path: "{{ gdrive_config_dir }}/rclone.conf.test"
+        state: absent
+      failed_when: false
+
+    - name: Token validation failed
+      fail:
+        msg: |
+          OAuth token validation failed!
+          
+          The token was obtained but could not access Google Drive.
+          This might mean:
+          - The token has expired
+          - The token was not copied correctly
+          - Google Drive API access is restricted
+          
+          Please try again:
+            ansible-playbook main.yml -e "oauth_method=token"
+          
+          Or check Google Drive API access at:
+            https://console.cloud.google.com/apis/dashboard
+
+  when: not (gdrive_token_valid | default(false))

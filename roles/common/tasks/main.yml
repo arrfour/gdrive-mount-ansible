@@ -1,0 +1,208 @@
+---
+# Common role - OS detection and validation
+#
+# This role detects the operating system and validates
+# that the target host meets the requirements for Google Drive mount.
+
+- name: Display target system info
+  debug:
+    msg: "Target: {{ ansible_distribution }} {{ ansible_distribution_version }} ({{ ansible_os_family }})"
+
+- name: Gather additional facts if needed
+  setup:
+    gather_subset:
+      - hardware
+      - network
+      - virtual
+  when: ansible_os_family is not defined
+
+- name: Detect OS family and set distribution facts
+  set_fact:
+    gdrive_os_family: "{{ ansible_os_family | lower }}"
+    gdrive_distro: "{{ ansible_distribution | lower }}"
+    gdrive_distro_version: "{{ ansible_distribution_version }}"
+    gdrive_distro_major: "{{ ansible_distribution_major_version }}"
+
+- name: Map distribution to package manager
+  set_fact:
+    gdrive_pkg_manager: >-
+      {%- if ansible_os_family == 'Debian' -%}apt
+      {%- elif ansible_os_family == 'RedHat' -%}dnf
+      {%- elif ansible_os_family == 'Archlinux' -%}pacman
+      {%- elif ansible_os_family == 'Alpine' -%}apk
+      {%- elif ansible_os_family == 'Suse' -%}zypper
+      {%- else -%}unknown
+      {%- endif -%}
+
+- name: Set distribution-specific variables
+  set_fact:
+    gdrive_is_debian: "{{ ansible_os_family == 'Debian' }}"
+    gdrive_is_redhat: "{{ ansible_os_family == 'RedHat' }}"
+    gdrive_is_arch: "{{ ansible_os_family == 'Archlinux' }}"
+    gdrive_is_alpine: "{{ ansible_os_family == 'Alpine' }}"
+    gdrive_is_suse: "{{ ansible_os_family == 'Suse' }}"
+    gdrive_is_fedora: "{{ ansible_distribution == 'Fedora' }}"
+
+- name: Warn if unsupported distribution
+  debug:
+    msg: |
+      WARNING: Unsupported distribution detected: {{ ansible_distribution }}
+      The playbook will attempt to continue, but some features may not work.
+      Supported distributions: Debian, Ubuntu, RHEL, CentOS, Fedora, Arch, Alpine, openSUSE
+  when: gdrive_pkg_manager == 'unknown'
+
+- name: Check if systemd is available
+  command: systemctl --version
+  register: systemd_check
+  changed_when: false
+  failed_when: false
+
+- name: Set systemd availability fact
+  set_fact:
+    gdrive_has_systemd: "{{ systemd_check.rc == 0 }}"
+
+- name: Fail if systemd is not available
+  fail:
+    msg: |
+      This playbook requires systemd for service management.
+      Your system does not appear to have systemd installed.
+      
+      Alternatives:
+      - Use a distribution with systemd
+      - Manually configure rclone mount (see manual setup guide)
+  when: not gdrive_has_systemd
+
+- name: Check if running as root
+  set_fact:
+    gdrive_is_root: "{{ ansible_user_id == 'root' }}"
+
+- name: Warn if running as root
+  debug:
+    msg: |
+      WARNING: Running as root user.
+      This playbook is designed for user-level installation.
+      The mount will be created for the root user.
+      Consider running as a regular user instead.
+  when: gdrive_is_root
+
+- name: Check FUSE device availability
+  stat:
+    path: /dev/fuse
+  register: fuse_device
+
+- name: Set FUSE availability fact
+  set_fact:
+    gdrive_has_fuse_device: "{{ fuse_device.stat.exists | default(false) }}"
+
+- name: Check if FUSE module is loaded
+  command: lsmod
+  register: lsmod_output
+  changed_when: false
+  failed_when: false
+
+- name: Set FUSE module fact
+  set_fact:
+    gdrive_fuse_module_loaded: "{{ 'fuse' in lsmod_output.stdout }}"
+
+- name: Attempt to load FUSE module if not loaded
+  become: true
+  command: modprobe fuse
+  when: not gdrive_fuse_module_loaded and not gdrive_has_fuse_device
+  failed_when: false
+  changed_when: false
+
+- name: Expand paths and set computed variables
+  set_fact:
+    gdrive_mount_point_expanded: "{{ gdrive_mount_point | regex_replace('^~', ansible_env.HOME) }}"
+    gdrive_config_dir: "{{ ansible_env.HOME }}/.config/rclone"
+    gdrive_cache_dir: "{{ ansible_env.HOME }}/.cache/rclone"
+    gdrive_systemd_dir: "{{ ansible_env.HOME }}/.config/systemd/user"
+    gdrive_bin_dir_expanded: "{{ gdrive_bin_dir | regex_replace('^~', ansible_env.HOME) }}"
+    gdrive_docs_dir_expanded: "{{ gdrive_docs_dir | regex_replace('^~', ansible_env.HOME) }}"
+
+- name: Check available disk space
+  shell: df -BG {{ ansible_env.HOME }} | tail -1 | awk '{print $4}' | sed 's/G//'
+  register: available_space
+  changed_when: false
+
+- name: Set disk space fact
+  set_fact:
+    gdrive_available_space_gb: "{{ available_space.stdout | int }}"
+
+- name: Parse cache max size to GB
+  set_fact:
+    gdrive_cache_max_size_gb: "{{ gdrive_cache_max_size | regex_replace('[^0-9]', '') | int }}"
+
+- name: Warn if cache size exceeds available space
+  debug:
+    msg: |
+      WARNING: Requested cache size ({{ gdrive_cache_max_size }}) may exceed available disk space ({{ gdrive_available_space_gb }}GB).
+      Consider reducing gdrive_cache_max_size or freeing disk space.
+  when: gdrive_cache_max_size_gb | int > gdrive_available_space_gb | int
+
+- name: Check for existing rclone installation
+  command: which rclone
+  register: existing_rclone
+  changed_when: false
+  failed_when: false
+
+- name: Get existing rclone version if installed
+  command: rclone version --check
+  register: rclone_version_check
+  when: existing_rclone.rc == 0
+  changed_when: false
+  failed_when: false
+
+- name: Set rclone installation facts
+  set_fact:
+    gdrive_rclone_installed: "{{ existing_rclone.rc == 0 }}"
+    gdrive_rclone_path: "{{ existing_rclone.stdout | default('') }}"
+
+- name: Check for existing rclone config
+  stat:
+    path: "{{ gdrive_config_dir }}/rclone.conf"
+  register: existing_rclone_config
+
+- name: Set config existence fact
+  set_fact:
+    gdrive_config_exists: "{{ existing_rclone_config.stat.exists | default(false) }}"
+
+- name: Check for existing mount
+  command: mountpoint -q {{ gdrive_mount_point_expanded }}
+  register: existing_mount
+  changed_when: false
+  failed_when: false
+
+- name: Set mount status fact
+  set_fact:
+    gdrive_already_mounted: "{{ existing_mount.rc == 0 }}"
+
+- name: Check for existing systemd service
+  stat:
+    path: "{{ gdrive_systemd_dir }}/{{ gdrive_service_name }}.service"
+  register: existing_service
+
+- name: Set service existence fact
+  set_fact:
+    gdrive_service_exists: "{{ existing_service.stat.exists | default(false) }}"
+
+- name: Display system summary
+  debug:
+    msg: |
+      ══════════════════════════════════════════════════════════════
+      System Summary:
+      ══════════════════════════════════════════════════════════════
+        Distribution: {{ ansible_distribution }} {{ ansible_distribution_version }}
+        OS Family: {{ ansible_os_family }}
+        Package Manager: {{ gdrive_pkg_manager }}
+        systemd: {{ 'Available' if gdrive_has_systemd else 'Not Available' }}
+        FUSE Device: {{ 'Available' if gdrive_has_fuse_device else 'Not Available' }}
+        Available Disk: {{ gdrive_available_space_gb }}GB
+      ══════════════════════════════════════════════════════════════
+      Existing Installation:
+      ══════════════════════════════════════════════════════════════
+        rclone Installed: {{ 'Yes (' + gdrive_rclone_path + ')' if gdrive_rclone_installed else 'No' }}
+        Config Exists: {{ 'Yes' if gdrive_config_exists else 'No' }}
+        Currently Mounted: {{ 'Yes' if gdrive_already_mounted else 'No' }}
+        Service Exists: {{ 'Yes' if gdrive_service_exists else 'No' }}
+      ══════════════════════════════════════════════════════════════

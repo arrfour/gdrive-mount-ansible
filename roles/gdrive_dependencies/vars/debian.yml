@@ -1,0 +1,11 @@
+---
+# Default variables for Debian/Ubuntu
+
+fuse_packages:
+  - fuse3
+  - libfuse3-3
+
+rclone_package: rclone
+
+# EPEL not needed for Debian
+epel_required: false

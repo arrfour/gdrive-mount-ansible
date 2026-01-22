@@ -1,0 +1,8 @@
+---
+# Defaults for gdrive_config role
+
+# Remote name in rclone config
+gdrive_remote_name: "gdrive"
+
+# Config directory
+gdrive_config_dir: "{{ ansible_env.HOME }}/.config/rclone"

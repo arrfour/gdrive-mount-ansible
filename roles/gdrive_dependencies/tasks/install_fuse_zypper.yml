@@ -1,0 +1,12 @@
+---
+# Install FUSE3 on openSUSE systems
+
+- name: Install FUSE3 (openSUSE)
+  become: true
+  zypper:
+    name:
+      - fuse3
+      - libfuse3-3
+    state: present
+    update_cache: yes
+  register: fuse_install_zypper

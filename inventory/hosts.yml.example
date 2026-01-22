@@ -1,0 +1,35 @@
+---
+# =============================================================================
+# Default Inventory for Google Drive Smart Sync
+# =============================================================================
+#
+# This is the default inventory file. For production use:
+#   1. Copy this file or hosts.example to create your own inventory
+#   2. The actual hosts.yml is ignored by git for security
+#
+# Quick start (localhost only):
+#   ansible-playbook main.yml -l localhost
+#
+# =============================================================================
+
+all:
+  hosts:
+    # Localhost - always available for local installation
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+  children:
+    # Local machines group
+    local:
+      hosts:
+        localhost:
+
+    # Remote servers group (add your hosts here)
+    # See hosts.example for detailed examples
+    servers:
+      hosts: {}
+
+    # Workstations group
+    workstations:
+      hosts: {}

@@ -1,0 +1,22 @@
+---
+# Dependencies role - Install rclone and FUSE3
+#
+# This role installs rclone and FUSE3 using the appropriate
+# package manager for each distribution.
+
+- name: Include distribution-specific variables
+  include_vars: "{{ item }}"
+  with_first_found:
+    - "{{ ansible_distribution | lower }}.yml"
+    - "{{ ansible_os_family | lower }}.yml"
+    - "default.yml"
+
+- name: Install FUSE3
+  include_tasks: "install_fuse_{{ gdrive_pkg_manager }}.yml"
+  when: gdrive_pkg_manager != 'unknown'
+
+- name: Install rclone
+  include_tasks: install_rclone.yml
+
+- name: Verify installations
+  include_tasks: verify.yml

@@ -1,0 +1,99 @@
+---
+# Update playbook - Update existing installation
+#
+# Use this to update rclone, refresh configuration, or apply changes
+# without re-doing OAuth authentication.
+#
+# Usage:
+#   ansible-playbook playbooks/update.yml
+#   ansible-playbook playbooks/update.yml -l myhost
+
+- name: Update Google Drive Smart Sync Installation
+  hosts: all
+  gather_facts: true
+  become: false
+
+  vars:
+    # Skip OAuth - use existing token
+    gdrive_skip_oauth: true
+
+  pre_tasks:
+    - name: Display update info
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Updating Google Drive Smart Sync
+          ══════════════════════════════════════════════════════════════
+          Host: {{ inventory_hostname }}
+          
+          This will:
+          - Check for rclone updates
+          - Refresh systemd service
+          - Verify mount is working
+          
+          OAuth token will NOT be changed.
+          ══════════════════════════════════════════════════════════════
+
+  roles:
+    - role: common
+      tags: ['common']
+
+    - role: gdrive_dependencies
+      tags: ['dependencies']
+
+  tasks:
+    - name: Check for existing config
+      stat:
+        path: "{{ gdrive_config_dir }}/rclone.conf"
+      register: existing_config
+
+    - name: Fail if no existing config
+      fail:
+        msg: |
+          No existing rclone configuration found.
+          Please run the main playbook first:
+            ansible-playbook main.yml
+      when: not existing_config.stat.exists
+
+    - name: Update mount script
+      template:
+        src: "{{ playbook_dir }}/../roles/gdrive_mount/templates/rclone-mount.sh.j2"
+        dest: "{{ gdrive_bin_dir_expanded }}/rclone-mount.sh"
+        mode: '0755'
+
+    - name: Update systemd service
+      template:
+        src: "{{ playbook_dir }}/../roles/gdrive_mount/templates/rclone-gdrive.service.j2"
+        dest: "{{ gdrive_systemd_dir }}/{{ gdrive_service_name }}.service"
+        mode: '0644'
+      register: service_updated
+
+    - name: Reload systemd if service was updated
+      systemd:
+        daemon_reload: yes
+        scope: user
+      when: service_updated.changed
+
+    - name: Restart service if updated
+      systemd:
+        name: "{{ gdrive_service_name }}"
+        state: restarted
+        scope: user
+      when: service_updated.changed
+
+    - name: Verify mount is working
+      command: mountpoint -q {{ gdrive_mount_point_expanded }}
+      register: mount_check
+      changed_when: false
+      failed_when: false
+
+    - name: Display update summary
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Update Complete
+          ══════════════════════════════════════════════════════════════
+          rclone: {{ gdrive_rclone_version | default('Unknown') }}
+          Service updated: {{ 'Yes' if service_updated.changed else 'No' }}
+          Mount working: {{ 'Yes' if mount_check.rc == 0 else 'No' }}
+          ══════════════════════════════════════════════════════════════

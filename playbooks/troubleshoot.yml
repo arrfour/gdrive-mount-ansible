@@ -1,0 +1,200 @@
+---
+# Troubleshoot playbook - Diagnose issues
+#
+# Use this to diagnose problems with your Google Drive mount.
+#
+# Usage:
+#   ansible-playbook playbooks/troubleshoot.yml
+#   ansible-playbook playbooks/troubleshoot.yml -l myhost
+
+- name: Troubleshoot Google Drive Smart Sync
+  hosts: all
+  gather_facts: true
+  become: false
+
+  pre_tasks:
+    - name: Display troubleshoot info
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Troubleshooting Google Drive Smart Sync
+          ══════════════════════════════════════════════════════════════
+          Host: {{ inventory_hostname }}
+          ══════════════════════════════════════════════════════════════
+
+  roles:
+    - role: common
+      tags: ['common']
+
+  tasks:
+    - name: Collect system information
+      debug:
+        msg: |
+          System Information:
+            OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+            Kernel: {{ ansible_kernel }}
+            User: {{ ansible_user_id }}
+
+    - name: Check FUSE availability
+      block:
+        - name: Check /dev/fuse
+          stat:
+            path: /dev/fuse
+          register: fuse_device
+
+        - name: Check FUSE module
+          shell: lsmod | grep fuse || echo "FUSE module not loaded"
+          register: fuse_module
+          changed_when: false
+
+        - name: Display FUSE status
+          debug:
+            msg: |
+              FUSE Status:
+                /dev/fuse exists: {{ fuse_device.stat.exists }}
+                Module: {{ fuse_module.stdout }}
+
+    - name: Check rclone installation
+      block:
+        - name: Find rclone
+          command: which rclone
+          register: rclone_which
+          changed_when: false
+          failed_when: false
+          environment:
+            PATH: "{{ gdrive_bin_dir_expanded | default('~/.local/bin') | regex_replace('^~', ansible_env.HOME) }}:{{ ansible_env.PATH }}"
+
+        - name: Get rclone version
+          command: "{{ rclone_which.stdout }} version"
+          register: rclone_version
+          changed_when: false
+          failed_when: false
+          when: rclone_which.rc == 0
+
+        - name: Display rclone status
+          debug:
+            msg: |
+              rclone Status:
+                Installed: {{ 'Yes' if rclone_which.rc == 0 else 'No' }}
+                Path: {{ rclone_which.stdout | default('Not found') }}
+                Version: {{ rclone_version.stdout_lines[0] | default('Unknown') if rclone_which.rc == 0 else 'N/A' }}
+
+    - name: Check configuration
+      block:
+        - name: Check config file
+          stat:
+            path: "{{ ansible_env.HOME }}/.config/rclone/rclone.conf"
+          register: config_stat
+
+        - name: Check config permissions
+          shell: ls -la {{ ansible_env.HOME }}/.config/rclone/rclone.conf 2>/dev/null || echo "Config not found"
+          register: config_perms
+          changed_when: false
+
+        - name: Display config status
+          debug:
+            msg: |
+              Configuration:
+                Config exists: {{ config_stat.stat.exists | default(false) }}
+                Permissions: {{ config_perms.stdout }}
+
+    - name: Check systemd service
+      block:
+        - name: Check service file
+          stat:
+            path: "{{ ansible_env.HOME }}/.config/systemd/user/rclone-gdrive.service"
+          register: service_file
+
+        - name: Get service status
+          command: systemctl --user status rclone-gdrive
+          register: service_status
+          changed_when: false
+          failed_when: false
+
+        - name: Display service status
+          debug:
+            msg: |
+              Service Status:
+                Service file exists: {{ service_file.stat.exists | default(false) }}
+                {{ service_status.stdout | default('Service not found') }}
+
+    - name: Check mount point
+      block:
+        - name: Check mount point exists
+          stat:
+            path: "{{ ansible_env.HOME }}/GoogleDrive"
+          register: mount_stat
+
+        - name: Check if mounted
+          command: mountpoint {{ ansible_env.HOME }}/GoogleDrive
+          register: mount_check
+          changed_when: false
+          failed_when: false
+
+        - name: Display mount status
+          debug:
+            msg: |
+              Mount Point:
+                Path: {{ ansible_env.HOME }}/GoogleDrive
+                Exists: {{ mount_stat.stat.exists | default(false) }}
+                Is mounted: {{ 'Yes' if mount_check.rc == 0 else 'No' }}
+
+    - name: Get recent logs
+      shell: journalctl --user -u rclone-gdrive -n 20 --no-pager 2>/dev/null || echo "No logs found"
+      register: recent_logs
+      changed_when: false
+
+    - name: Display recent logs
+      debug:
+        msg: |
+          Recent Service Logs:
+          {{ recent_logs.stdout }}
+
+    - name: Test rclone connection
+      command: "{{ rclone_which.stdout | default('rclone') }} lsd gdrive: --max-depth 0"
+      register: connection_test
+      changed_when: false
+      failed_when: false
+      timeout: 30
+      when: rclone_which.rc == 0
+      environment:
+        PATH: "{{ gdrive_bin_dir_expanded | default('~/.local/bin') | regex_replace('^~', ansible_env.HOME) }}:{{ ansible_env.PATH }}"
+
+    - name: Display connection test
+      debug:
+        msg: |
+          Connection Test:
+            Result: {{ 'Success' if connection_test.rc | default(1) == 0 else 'Failed' }}
+            {{ connection_test.stderr | default('') if connection_test.rc | default(1) != 0 else '' }}
+
+    - name: Generate troubleshooting summary
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Troubleshooting Summary
+          ══════════════════════════════════════════════════════════════
+          
+          Check Results:
+            FUSE: {{ 'OK' if fuse_device.stat.exists else 'MISSING - Install fuse3' }}
+            rclone: {{ 'OK' if rclone_which.rc == 0 else 'MISSING - Run main.yml' }}
+            Config: {{ 'OK' if config_stat.stat.exists else 'MISSING - Run main.yml' }}
+            Service: {{ 'OK' if service_file.stat.exists else 'MISSING - Run main.yml' }}
+            Mount: {{ 'OK' if mount_check.rc == 0 else 'FAILED - Check logs' }}
+            Connection: {{ 'OK' if connection_test.rc | default(1) == 0 else 'FAILED - Re-auth needed' }}
+          
+          {% if mount_check.rc != 0 %}
+          Recommended Actions:
+          {% if not fuse_device.stat.exists %}
+            1. Install FUSE: sudo modprobe fuse
+          {% endif %}
+          {% if not config_stat.stat.exists %}
+            2. Run setup: ansible-playbook main.yml
+          {% endif %}
+          {% if connection_test.rc | default(1) != 0 %}
+            3. Re-authenticate: ansible-playbook playbooks/change-oauth.yml
+          {% endif %}
+            4. Restart service: systemctl --user restart rclone-gdrive
+            5. Check logs: journalctl --user -u rclone-gdrive -f
+          {% endif %}
+          
+          ══════════════════════════════════════════════════════════════

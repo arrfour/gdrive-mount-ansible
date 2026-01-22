@@ -1,0 +1,113 @@
+---
+# Change OAuth playbook - Re-authenticate with Google Drive
+#
+# Use this to refresh or change OAuth credentials.
+#
+# Usage:
+#   ansible-playbook playbooks/change-oauth.yml
+#   ansible-playbook playbooks/change-oauth.yml -e "oauth_method=token"
+
+- name: Change Google Drive OAuth Credentials
+  hosts: all
+  gather_facts: true
+  become: false
+
+  vars_prompt:
+    - name: oauth_method
+      prompt: |
+        
+        Select OAuth authentication method:
+          1. browser  - Open browser for authorization
+          2. token    - Paste pre-generated token
+          3. server   - Automated OAuth server
+        
+        Enter choice (browser/token/server)
+      private: false
+      default: "browser"
+
+    - name: confirm_change
+      prompt: |
+        
+        This will replace your existing OAuth credentials.
+        Type 'yes' to confirm
+      private: false
+
+  pre_tasks:
+    - name: Validate confirmation
+      fail:
+        msg: "Operation cancelled"
+      when: confirm_change != 'yes'
+
+    - name: Normalize OAuth method
+      set_fact:
+        oauth_method: "{{ {'1': 'browser', '2': 'token', '3': 'server'}[oauth_method] | default(oauth_method) }}"
+      when: oauth_method in ['1', '2', '3']
+
+    - name: Display change info
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Changing OAuth Credentials
+          ══════════════════════════════════════════════════════════════
+          Host: {{ inventory_hostname }}
+          Method: {{ oauth_method }}
+          ══════════════════════════════════════════════════════════════
+
+  roles:
+    - role: common
+      tags: ['common']
+
+  tasks:
+    - name: Stop existing service
+      systemd:
+        name: "{{ gdrive_service_name }}"
+        state: stopped
+        scope: user
+      failed_when: false
+
+    - name: Backup existing config
+      copy:
+        src: "{{ gdrive_config_dir }}/rclone.conf"
+        dest: "{{ gdrive_config_dir }}/rclone.conf.backup.{{ ansible_date_time.epoch }}"
+        remote_src: yes
+        mode: '0600'
+      failed_when: false
+
+    - name: Force new OAuth
+      set_fact:
+        gdrive_token_valid: false
+
+    - name: Run OAuth
+      include_role:
+        name: gdrive_oauth
+
+    - name: Create new config
+      include_role:
+        name: gdrive_config
+
+    - name: Start service
+      systemd:
+        name: "{{ gdrive_service_name }}"
+        state: started
+        scope: user
+
+    - name: Verify mount
+      command: mountpoint -q {{ gdrive_mount_point_expanded }}
+      register: mount_check
+      changed_when: false
+      retries: 3
+      delay: 5
+      until: mount_check.rc == 0
+
+    - name: Display result
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          OAuth Change Complete
+          ══════════════════════════════════════════════════════════════
+          Method used: {{ oauth_method }}
+          Mount working: {{ 'Yes' if mount_check.rc == 0 else 'No' }}
+          
+          Your previous config was backed up to:
+            {{ gdrive_config_dir }}/rclone.conf.backup.*
+          ══════════════════════════════════════════════════════════════

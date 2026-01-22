@@ -1,0 +1,72 @@
+---
+# Server-based OAuth authentication (Advanced)
+# Runs a local OAuth callback server
+
+- name: Display server OAuth instructions
+  debug:
+    msg: |
+      ══════════════════════════════════════════════════════════════
+      Server-based OAuth Authentication (Advanced)
+      ══════════════════════════════════════════════════════════════
+      
+      This method runs a local OAuth callback server on port 53682.
+      
+      Requirements:
+      - Port 53682 must be accessible
+      - For remote servers, use SSH port forwarding:
+          ssh -L localhost:53682:localhost:53682 user@{{ inventory_hostname }}
+      
+      ══════════════════════════════════════════════════════════════
+
+- name: Check if port 53682 is available
+  wait_for:
+    port: 53682
+    state: stopped
+    timeout: 5
+  register: port_check
+  failed_when: false
+
+- name: Warn if port is in use
+  debug:
+    msg: "WARNING: Port 53682 may already be in use. OAuth server might fail."
+  when: port_check.failed | default(false)
+
+- name: Create rclone config directory
+  file:
+    path: "{{ gdrive_config_dir }}"
+    state: directory
+    mode: '0700'
+
+- name: Run rclone config with OAuth server
+  block:
+    - name: Start rclone OAuth server
+      shell: |
+        {{ gdrive_rclone_path }} authorize "drive" \
+          --auth-no-open-browser \
+          {% if gdrive_client_id %}--drive-client-id "{{ gdrive_client_id }}"{% endif %} \
+          {% if gdrive_client_secret %}--drive-client-secret "{{ gdrive_client_secret }}"{% endif %} \
+          2>&1
+      async: 300
+      poll: 5
+      register: oauth_server_result
+      environment:
+        PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+    - name: Parse token from server output
+      set_fact:
+        gdrive_oauth_token: "{{ oauth_server_result.stdout | regex_search('Paste the following into your remote machine.*?({.*?})', '\\1') | first | default('') }}"
+      when: oauth_server_result.rc == 0
+
+  rescue:
+    - name: OAuth server failed
+      fail:
+        msg: |
+          OAuth server method failed.
+          
+          Please try the 'token' method instead:
+            ansible-playbook main.yml -e "oauth_method=token"
+
+- name: Set OAuth success fact
+  set_fact:
+    gdrive_oauth_completed: true
+    gdrive_oauth_method_used: "server"

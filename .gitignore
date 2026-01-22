@@ -1,0 +1,178 @@
+# =============================================================================
+# Google Drive Smart Sync - Ansible Playbook
+# .gitignore
+# =============================================================================
+
+# =============================================================================
+# Ansible artifacts
+# =============================================================================
+*.retry
+.facts_cache/
+*.log
+
+# =============================================================================
+# Python
+# =============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+ENV/
+.venv/
+env/
+.env
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+parts/
+bin/
+var/
+sdist/
+develop-eggs/
+.installed.cfg
+lib/
+lib64/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# =============================================================================
+# IDE and Editors
+# =============================================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+.project
+.pydevproject
+.settings/
+*.tmproj
+*.tmproject
+.tm_properties
+*.code-workspace
+
+# =============================================================================
+# Operating System
+# =============================================================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# =============================================================================
+# Secrets and Credentials - NEVER COMMIT THESE
+# =============================================================================
+
+# Vault files
+*.vault
+*.vault.yml
+*_vault.yml
+vault.yml
+vault/
+
+# Vault passwords
+.vault_pass
+.vault_pass*
+vault_password*
+.password
+*.password
+
+# Credential files
+secrets.yml
+secrets/
+credentials.json
+credentials.yml
+*.credentials
+service-account*.json
+
+# SSH keys
+*.pem
+*.key
+*.pub
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+
+# OAuth tokens
+*token*.json
+.gdrive-token*
+rclone.conf
+
+# Environment files with secrets
+.env
+.env.*
+*.env
+env.yml
+environment.yml
+
+# =============================================================================
+# Inventory - Local configurations
+# =============================================================================
+
+# Active inventory (use hosts.example as template)
+inventory/hosts.yml
+inventory/hosts.yaml
+inventory/*.local.yml
+inventory/*_local.yml
+inventory/production.yml
+inventory/staging.yml
+
+# Host vars with actual configurations
+host_vars/*.yml
+host_vars/*.yaml
+!host_vars/example-host.yml
+
+# Group vars with secrets
+group_vars/*_secrets.yml
+group_vars/vault.yml
+
+# =============================================================================
+# Test artifacts
+# =============================================================================
+.molecule/
+.tox/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+
+# =============================================================================
+# Build and Distribution
+# =============================================================================
+dist/
+build/
+*.egg-info/
+*.tar.gz
+*.zip
+
+# =============================================================================
+# Ansible Galaxy
+# =============================================================================
+roles/requirements.yml.lock
+
+# =============================================================================
+# Misc
+# =============================================================================
+*.bak
+*.backup
+*.orig
+*.tmp
+*.temp
+.~lock.*
+\#*\#

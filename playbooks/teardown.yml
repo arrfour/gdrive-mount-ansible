@@ -1,0 +1,133 @@
+---
+# Teardown playbook - Remove Google Drive Smart Sync installation
+#
+# WARNING: This will remove the mount and all local configuration.
+# Your files in Google Drive will NOT be affected.
+#
+# Usage:
+#   ansible-playbook playbooks/teardown.yml
+#   ansible-playbook playbooks/teardown.yml -l myhost
+
+- name: Remove Google Drive Smart Sync Installation
+  hosts: all
+  gather_facts: true
+  become: false
+
+  vars_prompt:
+    - name: confirm_teardown
+      prompt: |
+        
+        ╔══════════════════════════════════════════════════════════════╗
+        ║                    WARNING: TEARDOWN                         ║
+        ╠══════════════════════════════════════════════════════════════╣
+        ║  This will remove:                                           ║
+        ║  - systemd service                                           ║
+        ║  - rclone configuration                                      ║
+        ║  - Mount point                                               ║
+        ║  - Local cache                                               ║
+        ║                                                              ║
+        ║  Your files in Google Drive will NOT be affected.           ║
+        ╚══════════════════════════════════════════════════════════════╝
+        
+        Type 'yes' to confirm removal
+      private: false
+
+  pre_tasks:
+    - name: Validate confirmation
+      fail:
+        msg: "Teardown cancelled"
+      when: confirm_teardown != 'yes'
+
+  roles:
+    - role: common
+      tags: ['common']
+
+  tasks:
+    - name: Stop and disable service
+      systemd:
+        name: "{{ gdrive_service_name }}"
+        state: stopped
+        enabled: no
+        scope: user
+      failed_when: false
+
+    - name: Unmount if mounted
+      command: fusermount3 -u {{ gdrive_mount_point_expanded }}
+      failed_when: false
+      changed_when: false
+
+    - name: Remove systemd service file
+      file:
+        path: "{{ gdrive_systemd_dir }}/{{ gdrive_service_name }}.service"
+        state: absent
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+        scope: user
+
+    - name: Remove mount script
+      file:
+        path: "{{ gdrive_bin_dir_expanded }}/rclone-mount.sh"
+        state: absent
+
+    - name: Prompt for config removal
+      pause:
+        prompt: |
+          
+          Remove rclone configuration (including OAuth token)?
+          This cannot be undone. Type 'yes' to remove
+      register: remove_config
+
+    - name: Remove rclone config
+      file:
+        path: "{{ gdrive_config_dir }}"
+        state: absent
+      when: remove_config.user_input == 'yes'
+
+    - name: Prompt for cache removal
+      pause:
+        prompt: |
+          
+          Remove local cache? ({{ gdrive_cache_dir }})
+          Type 'yes' to remove
+      register: remove_cache
+
+    - name: Remove cache directory
+      file:
+        path: "{{ gdrive_cache_dir }}"
+        state: absent
+      when: remove_cache.user_input == 'yes'
+
+    - name: Remove mount point directory
+      file:
+        path: "{{ gdrive_mount_point_expanded }}"
+        state: absent
+      failed_when: false
+
+    - name: Remove documentation
+      file:
+        path: "{{ gdrive_docs_dir_expanded }}"
+        state: absent
+      failed_when: false
+
+    - name: Display teardown summary
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Teardown Complete
+          ══════════════════════════════════════════════════════════════
+          
+          Removed:
+            - systemd service: {{ gdrive_service_name }}
+            - Mount script: {{ gdrive_bin_dir_expanded }}/rclone-mount.sh
+            - Mount point: {{ gdrive_mount_point_expanded }}
+            - Config: {{ 'Removed' if remove_config.user_input == 'yes' else 'Kept' }}
+            - Cache: {{ 'Removed' if remove_cache.user_input == 'yes' else 'Kept' }}
+          
+          Your files in Google Drive are safe.
+          
+          To reinstall, run:
+            ansible-playbook main.yml
+          
+          ══════════════════════════════════════════════════════════════

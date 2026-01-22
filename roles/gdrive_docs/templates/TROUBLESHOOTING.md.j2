@@ -1,0 +1,285 @@
+# Google Drive Smart Sync - Troubleshooting Guide
+
+Common issues and solutions for your Google Drive mount.
+
+## Quick Diagnostics
+
+Run these commands to diagnose issues:
+
+```bash
+# 1. Check service status
+systemctl --user status {{ gdrive_service_name }}
+
+# 2. Check if mounted
+mountpoint {{ gdrive_mount_point_expanded }}
+
+# 3. Check logs
+journalctl --user -u {{ gdrive_service_name }} -n 50
+
+# 4. Test rclone directly
+{{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}:
+```
+
+---
+
+## Common Issues
+
+### Issue: Service fails to start
+
+**Symptoms:**
+- `systemctl --user status {{ gdrive_service_name }}` shows "failed"
+- Mount point is empty
+
+**Solutions:**
+
+1. Check the logs:
+   ```bash
+   journalctl --user -u {{ gdrive_service_name }} -n 100
+   ```
+
+2. Verify FUSE is available:
+   ```bash
+   ls -la /dev/fuse
+   # Should show: crw-rw-rw- or similar
+   ```
+
+3. Try mounting manually:
+   ```bash
+   {{ gdrive_bin_dir_expanded }}/rclone-mount.sh mount
+   ```
+
+---
+
+### Issue: OAuth token expired
+
+**Symptoms:**
+- Log shows "token expired" or "invalid credentials"
+- `rclone lsd {{ gdrive_remote_name }}:` fails with auth error
+
+**Solution:**
+
+Re-authenticate:
+```bash
+# Generate new token
+{{ gdrive_rclone_path }} authorize "drive"
+
+# Or re-run the playbook
+ansible-playbook playbooks/change-oauth.yml -l {{ inventory_hostname }}
+```
+
+---
+
+### Issue: Mount point shows "Transport endpoint is not connected"
+
+**Symptoms:**
+- `ls {{ gdrive_mount_point_expanded }}` shows error
+- Commands hang or fail
+
+**Solution:**
+
+Force unmount and restart:
+```bash
+# Force unmount
+fusermount3 -u {{ gdrive_mount_point_expanded }}
+
+# If that fails, use lazy unmount
+fusermount3 -uz {{ gdrive_mount_point_expanded }}
+
+# Restart service
+systemctl --user restart {{ gdrive_service_name }}
+```
+
+---
+
+### Issue: Service doesn't start after reboot
+
+**Symptoms:**
+- Mount works when started manually
+- Doesn't auto-start after reboot
+
+**Solution:**
+
+Enable user lingering:
+```bash
+# Enable lingering for your user
+sudo loginctl enable-linger {{ ansible_user_id }}
+
+# Verify
+loginctl show-user {{ ansible_user_id }} | grep Linger
+# Should show: Linger=yes
+```
+
+---
+
+### Issue: Files not syncing / outdated
+
+**Symptoms:**
+- Changes made in Google Drive web not visible
+- Local changes not appearing in Drive
+
+**Solution:**
+
+Force cache refresh:
+```bash
+# Clear the cache
+systemctl --user stop {{ gdrive_service_name }}
+rm -rf {{ gdrive_cache_dir }}/vfs/*
+systemctl --user start {{ gdrive_service_name }}
+```
+
+Or reduce cache time temporarily:
+```bash
+# Edit the mount script and reduce dir-cache-time
+# Then restart the service
+```
+
+---
+
+### Issue: Slow performance / high latency
+
+**Symptoms:**
+- `ls` commands take a long time
+- File operations are slow
+
+**Solutions:**
+
+1. Check network connectivity:
+   ```bash
+   ping google.com
+   ```
+
+2. Increase read-ahead buffer (edit mount script):
+   ```
+   --vfs-read-ahead 256M
+   ```
+
+3. Check cache mode:
+   ```
+   Current mode: {{ gdrive_vfs_cache_mode }}
+   For better performance: --vfs-cache-mode full
+   (Note: uses more disk space)
+   ```
+
+---
+
+### Issue: "FUSE not found" error
+
+**Symptoms:**
+- rclone mount fails with FUSE error
+- /dev/fuse doesn't exist
+
+**Solution:**
+
+Install/load FUSE:
+```bash
+# Load FUSE module
+sudo modprobe fuse
+
+# Make it persistent
+echo "fuse" | sudo tee /etc/modules-load.d/fuse.conf
+
+# Verify
+ls -la /dev/fuse
+```
+
+---
+
+### Issue: Permission denied on mount point
+
+**Symptoms:**
+- Can't access files even though mounted
+- Permission errors
+
+**Solution:**
+
+Check mount point ownership:
+```bash
+# Check ownership
+ls -la {{ gdrive_mount_point_expanded | dirname }}
+
+# Should be owned by your user
+# If not, fix it:
+sudo chown {{ ansible_user_id }}:{{ ansible_user_id }} {{ gdrive_mount_point_expanded }}
+```
+
+---
+
+### Issue: Disk space filling up from cache
+
+**Symptoms:**
+- Disk usage increasing
+- Cache directory very large
+
+**Solution:**
+
+1. Check cache size:
+   ```bash
+   du -sh {{ gdrive_cache_dir }}
+   ```
+
+2. Reduce cache limits (edit mount script):
+   ```
+   --vfs-cache-max-size 50G
+   --vfs-cache-max-age 168h  # 7 days
+   ```
+
+3. Clear old cache:
+   ```bash
+   systemctl --user stop {{ gdrive_service_name }}
+   find {{ gdrive_cache_dir }} -type f -mtime +7 -delete
+   systemctl --user start {{ gdrive_service_name }}
+   ```
+
+---
+
+## Log Analysis
+
+### Finding errors in logs:
+
+```bash
+# Search for errors
+journalctl --user -u {{ gdrive_service_name }} | grep -i error
+
+# Search for warnings
+journalctl --user -u {{ gdrive_service_name }} | grep -i warn
+
+# Get full log for today
+journalctl --user -u {{ gdrive_service_name }} --since today
+```
+
+### Common log messages:
+
+| Message | Meaning | Action |
+|---------|---------|--------|
+| "vfs cache:%.2f GB used" | Normal cache usage | None needed |
+| "failed to refresh token" | OAuth expired | Re-authenticate |
+| "transport endpoint not connected" | Mount crashed | Restart service |
+| "too many open files" | File descriptor limit | Increase ulimit |
+
+---
+
+## Getting Help
+
+If you can't resolve the issue:
+
+1. Collect diagnostic info:
+   ```bash
+   # System info
+   uname -a
+   
+   # Service status
+   systemctl --user status {{ gdrive_service_name }}
+   
+   # Recent logs
+   journalctl --user -u {{ gdrive_service_name }} --since "1 hour ago"
+   
+   # rclone version
+   {{ gdrive_rclone_path }} version
+   ```
+
+2. Check rclone documentation:
+   - https://rclone.org/drive/
+   - https://rclone.org/commands/rclone_mount/
+
+3. Search rclone forum:
+   - https://forum.rclone.org/

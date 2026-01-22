@@ -1,0 +1,103 @@
+---
+# Verify playbook - Test existing installation
+#
+# Use this to verify your Google Drive mount is working correctly.
+#
+# Usage:
+#   ansible-playbook playbooks/verify.yml
+#   ansible-playbook playbooks/verify.yml -l myhost
+
+- name: Verify Google Drive Smart Sync Installation
+  hosts: all
+  gather_facts: true
+  become: false
+
+  pre_tasks:
+    - name: Display verify info
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Verifying Google Drive Smart Sync
+          ══════════════════════════════════════════════════════════════
+          Host: {{ inventory_hostname }}
+          ══════════════════════════════════════════════════════════════
+
+  roles:
+    - role: common
+      tags: ['common']
+
+  tasks:
+    - name: Check service status
+      systemd:
+        name: "{{ gdrive_service_name }}"
+        scope: user
+      register: service_status
+      failed_when: false
+
+    - name: Check mount point
+      command: mountpoint -q {{ gdrive_mount_point_expanded }}
+      register: mount_check
+      changed_when: false
+      failed_when: false
+
+    - name: Test file listing
+      command: ls -la {{ gdrive_mount_point_expanded }}
+      register: ls_result
+      changed_when: false
+      failed_when: false
+      timeout: 30
+
+    - name: Test rclone connection
+      command: "{{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}: --max-depth 0"
+      register: rclone_test
+      changed_when: false
+      failed_when: false
+      environment:
+        PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+    - name: Check cache directory
+      shell: du -sh {{ gdrive_cache_dir }} 2>/dev/null || echo "0 (not found)"
+      register: cache_size
+      changed_when: false
+
+    - name: Check disk space
+      shell: df -h {{ ansible_env.HOME }} | tail -1
+      register: disk_space
+      changed_when: false
+
+    - name: Display verification results
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Verification Results
+          ══════════════════════════════════════════════════════════════
+          
+          Service Status:
+            Name: {{ gdrive_service_name }}
+            State: {{ service_status.status.ActiveState | default('unknown') }}
+            Enabled: {{ service_status.status.UnitFileState | default('unknown') }}
+          
+          Mount Status:
+            Mount Point: {{ gdrive_mount_point_expanded }}
+            Is Mounted: {{ 'Yes' if mount_check.rc == 0 else 'No' }}
+          
+          Connection Test:
+            rclone test: {{ 'Passed' if rclone_test.rc == 0 else 'Failed' }}
+          
+          Storage:
+            Cache Size: {{ cache_size.stdout.split()[0] }}
+            Disk Space: {{ disk_space.stdout }}
+          
+          {% if mount_check.rc == 0 %}
+          Files in mount (first 5):
+          {{ ls_result.stdout_lines[:5] | join('\n') if ls_result.stdout_lines else 'No files visible' }}
+          {% endif %}
+          
+          ══════════════════════════════════════════════════════════════
+          Overall: {{ 'HEALTHY' if mount_check.rc == 0 and rclone_test.rc == 0 else 'ISSUES DETECTED' }}
+          ══════════════════════════════════════════════════════════════
+
+    - name: Set exit status
+      fail:
+        msg: "Verification failed - mount or connection issues detected"
+      when: mount_check.rc != 0 or rclone_test.rc != 0

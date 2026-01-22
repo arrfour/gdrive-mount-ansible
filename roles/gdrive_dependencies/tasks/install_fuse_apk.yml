@@ -1,0 +1,12 @@
+---
+# Install FUSE3 on Alpine Linux systems
+
+- name: Install FUSE3 (Alpine)
+  become: true
+  apk:
+    name:
+      - fuse3
+      - fuse3-libs
+    state: present
+    update_cache: yes
+  register: fuse_install_apk

@@ -1,0 +1,90 @@
+# Google Drive Smart Sync - Setup Summary
+
+Generated: {{ ansible_date_time.iso8601 }}
+Host: {{ inventory_hostname }}
+
+## Installation Details
+
+| Component | Value |
+|-----------|-------|
+| Distribution | {{ ansible_distribution }} {{ ansible_distribution_version }} |
+| OS Family | {{ ansible_os_family }} |
+| rclone Version | {{ gdrive_rclone_version | default('Unknown') }} |
+| rclone Path | {{ gdrive_rclone_path }} |
+| Config File | {{ gdrive_config_dir }}/rclone.conf |
+
+## Mount Configuration
+
+| Setting | Value |
+|---------|-------|
+| Mount Point | {{ gdrive_mount_point_expanded }} |
+| Remote Name | {{ gdrive_remote_name }} |
+| Service Name | {{ gdrive_service_name }} |
+| Cache Mode | {{ gdrive_vfs_cache_mode }} |
+| Max Cache Size | {{ gdrive_cache_max_size }} |
+| Cache Max Age | {{ gdrive_cache_max_age }} |
+| Safe Deletion | {{ 'Enabled (trash)' if gdrive_use_trash else 'Disabled' }} |
+
+## File Locations
+
+```
+Configuration:
+  ~/.config/rclone/rclone.conf    - rclone configuration
+  ~/.config/systemd/user/{{ gdrive_service_name }}.service
+
+Scripts:
+  {{ gdrive_bin_dir_expanded }}/rclone-mount.sh
+
+Cache:
+  {{ gdrive_cache_dir }}/
+
+Mount Point:
+  {{ gdrive_mount_point_expanded }}/
+
+Documentation:
+  {{ gdrive_docs_dir_expanded }}/
+```
+
+## OAuth Method Used
+
+Method: {{ gdrive_oauth_method_used | default('browser') }}
+
+{% if gdrive_oauth_method_used == 'token' %}
+Token was provided via paste. To refresh, run:
+```bash
+rclone authorize "drive"
+```
+Then re-run the playbook with the new token.
+{% endif %}
+
+## Verification Status
+
+- Service Running: {{ 'Yes' if gdrive_service_status == 'running' else 'No' }}
+- Mount Active: {{ 'Yes' if gdrive_mount_success | default(false) else 'No' }}
+- Tests Passed: {{ 'Yes' if gdrive_verification_passed | default(false) else 'No' }}
+
+## Quick Start
+
+```bash
+# Check status
+systemctl --user status {{ gdrive_service_name }}
+
+# View your files
+ls {{ gdrive_mount_point_expanded }}
+
+# View logs
+journalctl --user -u {{ gdrive_service_name }} -f
+```
+
+## Re-running Setup
+
+To update or reconfigure, run:
+```bash
+cd /path/to/gdrive-mount-ansible
+ansible-playbook main.yml -l {{ inventory_hostname }}
+```
+
+To change OAuth method:
+```bash
+ansible-playbook playbooks/change-oauth.yml -l {{ inventory_hostname }}
+```

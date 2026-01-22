@@ -1,0 +1,17 @@
+---
+# OAuth role - Handle Google Drive authentication
+#
+# Supports three methods:
+# 1. browser - Interactive browser authorization
+# 2. token - Pre-generated token paste
+# 3. server - Automated OAuth server
+
+- name: Check for existing valid OAuth token
+  include_tasks: check_existing.yml
+
+- name: Handle OAuth based on method
+  include_tasks: "oauth_{{ oauth_method }}.yml"
+  when: not (gdrive_token_valid | default(false))
+
+- name: Validate OAuth token
+  include_tasks: validate_token.yml

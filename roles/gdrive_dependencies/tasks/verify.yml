@@ -1,0 +1,70 @@
+---
+# Verify installations
+
+- name: Find rclone binary
+  command: which rclone
+  register: rclone_which
+  changed_when: false
+  failed_when: false
+  environment:
+    PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+- name: Verify rclone installation
+  command: "{{ rclone_which.stdout }} version"
+  register: rclone_verify
+  changed_when: false
+  environment:
+    PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+- name: Display rclone version
+  debug:
+    msg: |
+      rclone installation verified:
+        Path: {{ rclone_which.stdout }}
+        {{ rclone_verify.stdout_lines[0] }}
+
+- name: Set final rclone path
+  set_fact:
+    gdrive_rclone_path: "{{ rclone_which.stdout }}"
+    gdrive_rclone_version: "{{ rclone_verify.stdout_lines[0] }}"
+
+- name: Find fusermount3 binary
+  command: which fusermount3
+  register: fusermount_which
+  changed_when: false
+  failed_when: false
+
+- name: Fall back to fusermount if fusermount3 not found
+  command: which fusermount
+  register: fusermount_fallback
+  changed_when: false
+  failed_when: false
+  when: fusermount_which.rc != 0
+
+- name: Set fusermount path
+  set_fact:
+    gdrive_fusermount_path: "{{ fusermount_which.stdout if fusermount_which.rc == 0 else fusermount_fallback.stdout | default('/usr/bin/fusermount3') }}"
+
+- name: Verify FUSE device exists
+  stat:
+    path: /dev/fuse
+  register: fuse_device_check
+
+- name: Fail if FUSE is not available
+  fail:
+    msg: |
+      FUSE device not available at /dev/fuse
+      Please ensure FUSE is installed and the kernel module is loaded:
+        sudo modprobe fuse
+  when: not fuse_device_check.stat.exists
+
+- name: Display verification summary
+  debug:
+    msg: |
+      ══════════════════════════════════════════════════════════════
+      Dependencies Verified:
+      ══════════════════════════════════════════════════════════════
+        rclone: {{ gdrive_rclone_path }} ({{ gdrive_rclone_version }})
+        fusermount: {{ gdrive_fusermount_path }}
+        FUSE device: /dev/fuse (available)
+      ══════════════════════════════════════════════════════════════

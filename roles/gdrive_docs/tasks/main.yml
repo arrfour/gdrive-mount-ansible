@@ -1,0 +1,51 @@
+---
+# Docs role - Generate deployment documentation
+#
+# Creates customized documentation for this specific deployment
+
+- name: Skip documentation if disabled
+  debug:
+    msg: "Documentation generation disabled (gdrive_generate_docs=false)"
+  when: not (gdrive_generate_docs | default(true))
+
+- name: Generate documentation
+  block:
+    - name: Create documentation directory
+      file:
+        path: "{{ gdrive_docs_dir_expanded }}"
+        state: directory
+        mode: '0755'
+
+    - name: Generate setup summary
+      template:
+        src: SETUP_SUMMARY.md.j2
+        dest: "{{ gdrive_docs_dir_expanded }}/SETUP_SUMMARY.md"
+        mode: '0644'
+
+    - name: Generate commands reference
+      template:
+        src: COMMANDS_REFERENCE.md.j2
+        dest: "{{ gdrive_docs_dir_expanded }}/COMMANDS_REFERENCE.md"
+        mode: '0644'
+
+    - name: Generate troubleshooting guide
+      template:
+        src: TROUBLESHOOTING.md.j2
+        dest: "{{ gdrive_docs_dir_expanded }}/TROUBLESHOOTING.md"
+        mode: '0644'
+
+    - name: Display documentation location
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Documentation Generated
+          ══════════════════════════════════════════════════════════════
+            Location: {{ gdrive_docs_dir_expanded }}/
+            
+            Files created:
+            - SETUP_SUMMARY.md     - Installation details
+            - COMMANDS_REFERENCE.md - Quick command reference
+            - TROUBLESHOOTING.md   - Common issues and solutions
+          ══════════════════════════════════════════════════════════════
+
+  when: gdrive_generate_docs | default(true)

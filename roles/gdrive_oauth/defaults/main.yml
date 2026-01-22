@@ -1,0 +1,14 @@
+---
+# Defaults for gdrive_oauth role
+
+# OAuth method: browser, token, or server
+# Usually set via prompt or command-line
+# oauth_method: browser
+
+# Pre-configured OAuth token (for token method)
+# oauth_token: ""
+
+# Custom Google OAuth credentials (optional)
+# Leave empty to use rclone's built-in credentials
+gdrive_client_id: ""
+gdrive_client_secret: ""

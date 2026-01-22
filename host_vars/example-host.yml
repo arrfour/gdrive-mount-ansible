@@ -1,0 +1,63 @@
+---
+# Example host-specific variables
+#
+# Copy this file to host_vars/<hostname>.yml for per-host configuration.
+# Values here override group_vars/all.yml for the specific host.
+#
+# Example:
+#   cp example-host.yml host_vars/myserver.yml
+#   # Edit with your settings
+
+# =============================================================================
+# Mount Configuration (per-host overrides)
+# =============================================================================
+
+# Custom mount point for this host
+# gdrive_mount_point: "/data/gdrive"
+
+# =============================================================================
+# Cache Configuration (per-host overrides)
+# =============================================================================
+
+# Adjust cache size based on available disk space
+# gdrive_cache_max_size: "50G"
+
+# Shorter cache retention for limited storage
+# gdrive_cache_max_age: "168h"  # 7 days
+
+# =============================================================================
+# OAuth Token (for token-based authentication)
+# =============================================================================
+
+# SECURITY: Encrypt this value with Ansible Vault!
+#
+# To create encrypted token:
+#   1. Get token: rclone authorize drive
+#   2. Encrypt: ansible-vault encrypt_string 'YOUR_TOKEN' --name 'oauth_token'
+#   3. Paste the encrypted output below
+#
+# oauth_token: !vault |
+#   $ANSIBLE_VAULT;1.1;AES256
+#   62313365396662343061393464336163383764316462...
+
+# =============================================================================
+# Installation Preferences (per-host overrides)
+# =============================================================================
+
+# Force binary installation on this host
+# gdrive_rclone_install_method: "binary"
+
+# =============================================================================
+# Special Host Configurations
+# =============================================================================
+
+# For headless servers (no display)
+# oauth_method: "token"
+
+# For limited storage VPS
+# gdrive_vfs_cache_mode: "minimal"
+# gdrive_cache_max_size: "10G"
+
+# For media streaming server
+# gdrive_read_ahead: "256M"
+# gdrive_buffer_size: "32M"

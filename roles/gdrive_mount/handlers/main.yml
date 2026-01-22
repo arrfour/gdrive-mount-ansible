@@ -1,0 +1,13 @@
+---
+# Handlers for gdrive_mount role
+
+- name: Reload systemd user daemon
+  systemd:
+    daemon_reload: yes
+    scope: user
+
+- name: Restart gdrive service
+  systemd:
+    name: "{{ gdrive_service_name }}"
+    state: restarted
+    scope: user

@@ -1,0 +1,109 @@
+# =============================================================================
+# Example Inventory for Google Drive Smart Sync
+# =============================================================================
+#
+# This file shows various inventory configurations. Copy and customize
+# for your environment.
+#
+# Usage:
+#   cp inventory/hosts.example inventory/hosts.yml
+#   # Edit hosts.yml with your actual hosts
+#   ansible-playbook main.yml
+#
+# =============================================================================
+
+---
+all:
+  hosts:
+    # =========================================================================
+    # Localhost - Local Installation
+    # =========================================================================
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+  children:
+    # =========================================================================
+    # Local Machines
+    # =========================================================================
+    local:
+      hosts:
+        localhost:
+
+    # =========================================================================
+    # Home Network Servers
+    # =========================================================================
+    # Example: NAS, media servers, home lab machines
+    home_servers:
+      hosts:
+        # Example NAS server
+        # nas:
+        #   ansible_host: 192.168.1.10
+        #   ansible_user: admin
+        #   gdrive_mount_point: /mnt/gdrive
+        #   gdrive_cache_max_size: 200G
+
+        # Example media server
+        # media-server:
+        #   ansible_host: 192.168.1.11
+        #   ansible_user: plex
+        #   gdrive_mount_point: /data/gdrive
+
+    # =========================================================================
+    # Cloud/VPS Servers
+    # =========================================================================
+    # Example: DigitalOcean, AWS, Linode, etc.
+    cloud_servers:
+      hosts:
+        # Example web server
+        # web-server:
+        #   ansible_host: server.example.com
+        #   ansible_user: deploy
+        #   ansible_ssh_private_key_file: ~/.ssh/deploy_key
+        #   gdrive_cache_max_size: 50G
+
+        # Example backup server
+        # backup-server:
+        #   ansible_host: backup.example.com
+        #   ansible_user: backup
+        #   gdrive_mount_point: /backup/gdrive
+        #   gdrive_cache_max_size: 500G
+
+    # =========================================================================
+    # Development Workstations
+    # =========================================================================
+    workstations:
+      hosts:
+        # Example laptop
+        # dev-laptop:
+        #   ansible_host: 192.168.1.100
+        #   ansible_user: developer
+
+        # Example desktop
+        # work-desktop:
+        #   ansible_host: 192.168.1.101
+        #   ansible_user: "{{ lookup('env', 'USER') }}"
+
+    # =========================================================================
+    # Group Variables
+    # =========================================================================
+    
+    # Cloud servers group - common settings for headless servers
+    cloud:
+      children:
+        cloud_servers:
+      vars:
+        # Token-based auth for headless servers (no browser)
+        oauth_method: token
+        # Smaller cache for cloud instances
+        gdrive_cache_max_size: 50G
+
+    # Desktop group - common settings for workstations
+    desktop:
+      children:
+        workstations:
+      vars:
+        # Browser auth for machines with display
+        oauth_method: browser
+        # Larger cache for desktops
+        gdrive_cache_max_size: 100G

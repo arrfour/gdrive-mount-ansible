@@ -1,0 +1,23 @@
+# Inventory .gitignore
+#
+# Protect actual inventory files - they may contain sensitive host information
+
+# Ignore active inventory (contains real hosts/IPs)
+hosts.yml
+hosts.yaml
+
+# Ignore production/staging inventories
+production.yml
+production.yaml
+staging.yml
+staging.yaml
+
+# Ignore local overrides
+*.local.yml
+*.local.yaml
+*_local.yml
+*_local.yaml
+
+# Keep example files for reference
+!hosts.example
+!hosts.yml.example

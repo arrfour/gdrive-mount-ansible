@@ -1,0 +1,27 @@
+---
+# Install FUSE3 on Debian/Ubuntu systems
+
+- name: Update apt cache
+  become: true
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  when: not gdrive_has_fuse_device
+
+- name: Install FUSE3 (Debian/Ubuntu)
+  become: true
+  apt:
+    name:
+      - fuse3
+      - libfuse3-3
+    state: present
+  register: fuse_install_apt
+
+- name: Ensure user is in fuse group
+  become: true
+  user:
+    name: "{{ ansible_user_id }}"
+    groups: fuse
+    append: yes
+  failed_when: false
+  when: fuse_install_apt.changed

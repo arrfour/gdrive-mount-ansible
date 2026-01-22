@@ -1,0 +1,158 @@
+---
+# Install rclone - tries package first, then binary fallback
+
+- name: Check if rclone already installed and meets version requirement
+  block:
+    - name: Get current rclone version
+      command: rclone version
+      register: current_rclone_version
+      changed_when: false
+      failed_when: false
+      when: gdrive_rclone_installed
+
+    - name: Parse rclone version
+      set_fact:
+        gdrive_current_rclone_version: "{{ current_rclone_version.stdout_lines[0] | regex_search('v([0-9]+\\.[0-9]+\\.[0-9]+)', '\\1') | first | default('0.0.0') }}"
+      when: gdrive_rclone_installed and current_rclone_version.rc == 0
+
+    - name: Check if version meets requirement
+      set_fact:
+        gdrive_rclone_needs_install: "{{ not gdrive_rclone_installed or (gdrive_current_rclone_version is version(gdrive_rclone_min_version, '<')) }}"
+
+- name: Display rclone status
+  debug:
+    msg: |
+      rclone status:
+        Installed: {{ gdrive_rclone_installed }}
+        Current version: {{ gdrive_current_rclone_version | default('N/A') }}
+        Minimum required: {{ gdrive_rclone_min_version }}
+        Needs install/update: {{ gdrive_rclone_needs_install }}
+        Install method: {{ gdrive_rclone_install_method }}
+
+- name: Install rclone via package manager
+  block:
+    - name: Install rclone package (apt)
+      become: true
+      apt:
+        name: rclone
+        state: present
+      register: rclone_pkg_apt
+      when: gdrive_pkg_manager == 'apt'
+
+    - name: Install rclone package (dnf)
+      become: true
+      dnf:
+        name: rclone
+        state: present
+      register: rclone_pkg_dnf
+      when: gdrive_pkg_manager == 'dnf'
+
+    - name: Install rclone package (pacman)
+      become: true
+      pacman:
+        name: rclone
+        state: present
+      register: rclone_pkg_pacman
+      when: gdrive_pkg_manager == 'pacman'
+
+    - name: Install rclone package (apk)
+      become: true
+      apk:
+        name: rclone
+        state: present
+      register: rclone_pkg_apk
+      when: gdrive_pkg_manager == 'apk'
+
+    - name: Install rclone package (zypper)
+      become: true
+      zypper:
+        name: rclone
+        state: present
+      register: rclone_pkg_zypper
+      when: gdrive_pkg_manager == 'zypper'
+
+    - name: Set package install result
+      set_fact:
+        gdrive_rclone_pkg_installed: true
+
+  rescue:
+    - name: Package installation failed, will try binary
+      set_fact:
+        gdrive_rclone_pkg_installed: false
+      
+    - name: Display package install failure
+      debug:
+        msg: "Package installation failed, falling back to binary installation"
+
+  when: gdrive_rclone_needs_install and gdrive_rclone_install_method in ['auto', 'package']
+
+- name: Install rclone via binary download
+  block:
+    - name: Create bin directory
+      file:
+        path: "{{ gdrive_bin_dir_expanded }}"
+        state: directory
+        mode: '0755'
+
+    - name: Detect system architecture
+      set_fact:
+        gdrive_arch: >-
+          {%- if ansible_architecture == 'x86_64' -%}amd64
+          {%- elif ansible_architecture == 'aarch64' -%}arm64
+          {%- elif ansible_architecture == 'armv7l' -%}arm
+          {%- elif ansible_architecture == 'armv6l' -%}arm
+          {%- else -%}{{ ansible_architecture }}
+          {%- endif -%}
+
+    - name: Download rclone binary
+      get_url:
+        url: "https://downloads.rclone.org/rclone-current-linux-{{ gdrive_arch }}.zip"
+        dest: "/tmp/rclone.zip"
+        mode: '0644'
+
+    - name: Install unzip if needed
+      become: true
+      package:
+        name: unzip
+        state: present
+      failed_when: false
+
+    - name: Extract rclone
+      unarchive:
+        src: /tmp/rclone.zip
+        dest: /tmp/
+        remote_src: yes
+
+    - name: Find extracted rclone binary
+      find:
+        paths: /tmp/
+        patterns: "rclone"
+        file_type: file
+        recurse: yes
+      register: rclone_binary_find
+
+    - name: Copy rclone to bin directory
+      copy:
+        src: "{{ rclone_binary_find.files[0].path }}"
+        dest: "{{ gdrive_bin_dir_expanded }}/rclone"
+        mode: '0755'
+        remote_src: yes
+      when: rclone_binary_find.files | length > 0
+
+    - name: Clean up download
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/rclone.zip
+        - /tmp/rclone-current-linux-{{ gdrive_arch }}
+      failed_when: false
+
+    - name: Set binary install result
+      set_fact:
+        gdrive_rclone_binary_installed: true
+        gdrive_rclone_path: "{{ gdrive_bin_dir_expanded }}/rclone"
+
+  when: >
+    (gdrive_rclone_needs_install and gdrive_rclone_install_method == 'binary') or
+    (gdrive_rclone_needs_install and gdrive_rclone_install_method == 'auto' and not (gdrive_rclone_pkg_installed | default(false)))

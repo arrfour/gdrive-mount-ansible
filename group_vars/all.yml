@@ -1,0 +1,162 @@
+---
+# Global variables for Google Drive Smart Sync
+#
+# These defaults apply to all hosts unless overridden in host_vars/
+# or via command-line (-e "variable=value")
+
+# =============================================================================
+# Mount Configuration
+# =============================================================================
+
+# Mount point for Google Drive
+# Supports ~ for home directory (expanded automatically)
+gdrive_mount_point: "~/GoogleDrive"
+
+# Remote name in rclone config
+gdrive_remote_name: "gdrive"
+
+# =============================================================================
+# Cache Configuration
+# =============================================================================
+
+# VFS cache mode: off, minimal, writes, full
+# - off: No caching (not recommended)
+# - minimal: Metadata only
+# - writes: Cache writes, stream reads (recommended for smart sync)
+# - full: Cache everything (uses most disk space)
+gdrive_vfs_cache_mode: "writes"
+
+# Maximum cache size (e.g., 50G, 100G, 500G)
+gdrive_cache_max_size: "100G"
+
+# Maximum age of cached files (e.g., 24h, 168h, 720h)
+# 720h = 30 days
+gdrive_cache_max_age: "720h"
+
+# Read-ahead buffer size for streaming
+gdrive_read_ahead: "128M"
+
+# Directory cache time (how long to cache directory listings)
+gdrive_dir_cache_time: "5m"
+
+# Poll interval for remote changes
+gdrive_poll_interval: "1m"
+
+# =============================================================================
+# Safety Configuration
+# =============================================================================
+
+# Use Google Drive trash for deletions (recommended)
+# When true: Deleted files go to trash (recoverable for 30 days)
+# When false: Deleted files are permanently removed
+gdrive_use_trash: true
+
+# =============================================================================
+# OAuth Configuration
+# =============================================================================
+
+# OAuth method: browser, token, or server
+# - browser: Opens browser for authorization (interactive)
+# - token: User provides pre-generated token
+# - server: Runs local OAuth callback server (headless)
+# Note: This is typically set via prompt or command-line
+# oauth_method: "browser"
+
+# OAuth token (when using token method)
+# Store in host_vars with Ansible Vault encryption:
+#   ansible-vault encrypt_string 'your-token' --name 'oauth_token'
+# oauth_token: ""
+
+# Google OAuth Client ID (use default rclone or your own)
+# Leave empty to use rclone's built-in client
+gdrive_client_id: ""
+gdrive_client_secret: ""
+
+# =============================================================================
+# Service Configuration
+# =============================================================================
+
+# Service name for systemd
+gdrive_service_name: "rclone-gdrive"
+
+# Restart policy for service
+gdrive_service_restart: "on-failure"
+gdrive_service_restart_sec: 5
+
+# Enable user lingering (allows service to run without login)
+gdrive_enable_lingering: true
+
+# =============================================================================
+# Installation Configuration
+# =============================================================================
+
+# Preferred rclone installation method: package, binary, or auto
+# - package: Use distribution package manager (may be older version)
+# - binary: Download latest from rclone.org
+# - auto: Try package first, fallback to binary (recommended)
+gdrive_rclone_install_method: "auto"
+
+# Minimum required rclone version (for package method)
+gdrive_rclone_min_version: "1.50.0"
+
+# Binary installation directory
+gdrive_bin_dir: "~/.local/bin"
+
+# =============================================================================
+# Logging Configuration
+# =============================================================================
+
+# rclone log level: DEBUG, INFO, NOTICE, ERROR
+gdrive_log_level: "NOTICE"
+
+# Enable syslog logging
+gdrive_use_syslog: false
+
+# =============================================================================
+# Advanced Options
+# =============================================================================
+
+# Additional rclone mount options (advanced users)
+# Example: "--drive-acknowledge-abuse --drive-skip-gdocs"
+gdrive_extra_mount_options: ""
+
+# FUSE mount options
+gdrive_fuse_options: "rw,noatime"
+
+# Allow other users to access mount (requires /etc/fuse.conf: user_allow_other)
+gdrive_allow_other: false
+
+# Buffer size for uploads
+gdrive_buffer_size: "16M"
+
+# Number of file transfers to run in parallel
+gdrive_transfers: 4
+
+# =============================================================================
+# Documentation Generation
+# =============================================================================
+
+# Generate documentation after setup
+gdrive_generate_docs: true
+
+# Documentation output directory
+gdrive_docs_dir: "~/gdrive-docs"
+
+# =============================================================================
+# Verification Settings
+# =============================================================================
+
+# Run verification tests after setup
+gdrive_run_verification: true
+
+# Timeout for verification tests (seconds)
+gdrive_verify_timeout: 60
+
+# =============================================================================
+# Paths (auto-computed, do not modify)
+# =============================================================================
+
+# These are computed during playbook execution
+# gdrive_mount_point_expanded: ""
+# gdrive_config_dir: ""
+# gdrive_cache_dir: ""

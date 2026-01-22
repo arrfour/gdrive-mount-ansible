@@ -1,0 +1,14 @@
+---
+# Defaults for common role
+# These are usually computed during runtime
+
+# Minimum kernel version for FUSE3 support
+gdrive_min_kernel_version: "4.0"
+
+# Supported distribution families
+gdrive_supported_families:
+  - Debian
+  - RedHat
+  - Archlinux
+  - Alpine
+  - Suse

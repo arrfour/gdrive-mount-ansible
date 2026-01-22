@@ -1,0 +1,9 @@
+---
+# Default variables - fallback for unknown distributions
+
+fuse_packages:
+  - fuse3
+
+rclone_package: rclone
+
+epel_required: false

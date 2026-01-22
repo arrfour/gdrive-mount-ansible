@@ -1,0 +1,20 @@
+---
+# Install FUSE3 on RHEL/CentOS/Fedora systems
+
+- name: Install FUSE3 (RHEL/Fedora)
+  become: true
+  dnf:
+    name:
+      - fuse3
+      - fuse3-libs
+    state: present
+  register: fuse_install_dnf
+
+- name: Ensure user is in fuse group
+  become: true
+  user:
+    name: "{{ ansible_user_id }}"
+    groups: fuse
+    append: yes
+  failed_when: false
+  when: fuse_install_dnf.changed

@@ -1,0 +1,57 @@
+---
+# Check for existing OAuth token in rclone config
+
+- name: Check if rclone config exists
+  stat:
+    path: "{{ gdrive_config_dir }}/rclone.conf"
+  register: rclone_config_stat
+
+- name: Read existing rclone config
+  slurp:
+    src: "{{ gdrive_config_dir }}/rclone.conf"
+  register: rclone_config_content
+  when: rclone_config_stat.stat.exists
+  failed_when: false
+
+- name: Check for existing gdrive remote
+  set_fact:
+    gdrive_remote_exists: "{{ '[' + gdrive_remote_name + ']' in (rclone_config_content.content | default('') | b64decode) }}"
+  when: rclone_config_stat.stat.exists
+
+- name: Set default if config doesn't exist
+  set_fact:
+    gdrive_remote_exists: false
+  when: not rclone_config_stat.stat.exists
+
+- name: Test existing token validity
+  command: >
+    {{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}: --max-depth 0
+  register: token_test
+  changed_when: false
+  failed_when: false
+  environment:
+    PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+  when: gdrive_remote_exists | default(false)
+
+- name: Set token validity fact
+  set_fact:
+    gdrive_token_valid: "{{ gdrive_remote_exists and (token_test.rc | default(1)) == 0 }}"
+
+- name: Display token status
+  debug:
+    msg: |
+      OAuth Token Status:
+        Config exists: {{ rclone_config_stat.stat.exists | default(false) }}
+        Remote '{{ gdrive_remote_name }}' configured: {{ gdrive_remote_exists | default(false) }}
+        Token valid: {{ gdrive_token_valid }}
+        {% if gdrive_token_valid %}
+        Existing valid token found - skipping OAuth flow
+        {% else %}
+        Will proceed with OAuth method: {{ oauth_method }}
+        {% endif %}
+
+- name: Extract existing token for backup
+  set_fact:
+    gdrive_existing_token: "{{ (rclone_config_content.content | b64decode) | regex_search('token = (.+)', '\\1') | first | default('') }}"
+  when: gdrive_remote_exists | default(false)
+  failed_when: false

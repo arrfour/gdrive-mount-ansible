@@ -1,0 +1,112 @@
+---
+# Browser-based OAuth authentication
+# Opens a browser for the user to authorize access
+
+- name: Display browser OAuth instructions
+  debug:
+    msg: |
+      ══════════════════════════════════════════════════════════════
+      Browser OAuth Authentication
+      ══════════════════════════════════════════════════════════════
+      
+      A browser window will open to authorize Google Drive access.
+      
+      If running on a remote/headless server, you have two options:
+      
+      Option 1: Use SSH port forwarding
+        ssh -L localhost:53682:localhost:53682 user@{{ inventory_hostname }}
+        Then run rclone config on the remote machine
+      
+      Option 2: Switch to 'token' method
+        Re-run with: -e "oauth_method=token"
+        This lets you generate a token on a machine with a browser
+      
+      ══════════════════════════════════════════════════════════════
+
+- name: Check if DISPLAY is available
+  set_fact:
+    gdrive_has_display: "{{ ansible_env.DISPLAY is defined and ansible_env.DISPLAY != '' }}"
+
+- name: Check if running in SSH session
+  set_fact:
+    gdrive_is_ssh: "{{ ansible_env.SSH_CONNECTION is defined }}"
+
+- name: Warn if no display and SSH session
+  debug:
+    msg: |
+      WARNING: No display detected and running over SSH.
+      Browser-based OAuth may not work.
+      
+      Consider using token method instead:
+        ansible-playbook main.yml -e "oauth_method=token"
+  when: not gdrive_has_display and gdrive_is_ssh
+
+- name: Create rclone config directory
+  file:
+    path: "{{ gdrive_config_dir }}"
+    state: directory
+    mode: '0700'
+
+- name: Run rclone config for Google Drive
+  block:
+    - name: Start rclone authorize (async)
+      shell: |
+        {{ gdrive_rclone_path }} authorize "drive" \
+          {% if gdrive_client_id %}--drive-client-id "{{ gdrive_client_id }}"{% endif %} \
+          {% if gdrive_client_secret %}--drive-client-secret "{{ gdrive_client_secret }}"{% endif %} \
+          2>&1
+      async: 300
+      poll: 0
+      register: oauth_job
+      environment:
+        PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+    - name: Display authorization URL
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Please open your browser and authorize the application.
+          
+          If a browser doesn't open automatically, check the terminal
+          output for the authorization URL.
+          
+          Waiting for authorization... (timeout: 5 minutes)
+          ══════════════════════════════════════════════════════════════
+
+    - name: Wait for authorization to complete
+      async_status:
+        jid: "{{ oauth_job.ansible_job_id }}"
+      register: oauth_result
+      until: oauth_result.finished
+      retries: 60
+      delay: 5
+
+    - name: Parse token from output
+      set_fact:
+        gdrive_oauth_token: "{{ oauth_result.stdout | regex_search('Paste the following into your remote machine.*?({.*?})', '\\1') | first | default('') }}"
+      when: oauth_result.rc == 0
+
+    - name: Check if token was obtained
+      fail:
+        msg: "Failed to obtain OAuth token. Please try again or use token method."
+      when: gdrive_oauth_token | default('') == ''
+
+  rescue:
+    - name: OAuth failed
+      fail:
+        msg: |
+          Browser OAuth failed. Please try one of these alternatives:
+          
+          1. Token method (recommended for headless servers):
+             ansible-playbook main.yml -e "oauth_method=token"
+          
+          2. Run rclone config manually on the target:
+             rclone config
+             # Create a new remote named '{{ gdrive_remote_name }}'
+             # Choose 'drive' as the storage type
+             # Follow the prompts
+
+- name: Set OAuth success fact
+  set_fact:
+    gdrive_oauth_completed: true
+    gdrive_oauth_method_used: "browser"

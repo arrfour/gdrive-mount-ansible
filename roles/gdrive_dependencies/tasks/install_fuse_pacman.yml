@@ -1,0 +1,11 @@
+---
+# Install FUSE3 on Arch Linux systems
+
+- name: Install FUSE3 (Arch)
+  become: true
+  pacman:
+    name:
+      - fuse3
+    state: present
+    update_cache: yes
+  register: fuse_install_pacman

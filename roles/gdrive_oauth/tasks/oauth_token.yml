@@ -1,0 +1,58 @@
+---
+# Token-based OAuth authentication
+# User provides a pre-generated token
+
+- name: Display token OAuth instructions
+  debug:
+    msg: |
+      ══════════════════════════════════════════════════════════════
+      Token-based OAuth Authentication
+      ══════════════════════════════════════════════════════════════
+      
+      To generate a token, run this command on a machine with a browser:
+      
+        rclone authorize "drive"
+      
+      This will:
+      1. Open a browser for Google authorization
+      2. Display a token in the terminal
+      3. Copy the entire token (including braces)
+      
+      The token looks like:
+        {"access_token":"...","token_type":"Bearer","refresh_token":"...","expiry":"..."}
+      
+      ══════════════════════════════════════════════════════════════
+
+- name: Check if token was provided via variable
+  set_fact:
+    gdrive_token_provided: "{{ oauth_token is defined and oauth_token != '' }}"
+
+- name: Prompt for token if not provided
+  pause:
+    prompt: |
+      
+      Paste your OAuth token (from 'rclone authorize "drive"'):
+  register: token_prompt
+  when: not gdrive_token_provided
+
+- name: Set token from prompt or variable
+  set_fact:
+    gdrive_oauth_token: "{{ oauth_token if gdrive_token_provided else token_prompt.user_input }}"
+
+- name: Validate token format
+  assert:
+    that:
+      - gdrive_oauth_token | length > 10
+      - "'access_token' in gdrive_oauth_token or 'refresh_token' in gdrive_oauth_token"
+    fail_msg: |
+      Invalid token format. The token should be a JSON object containing
+      'access_token' and 'refresh_token' fields.
+      
+      Example format:
+        {"access_token":"...","token_type":"Bearer","refresh_token":"...","expiry":"..."}
+    success_msg: "Token format validated"
+
+- name: Set OAuth success fact
+  set_fact:
+    gdrive_oauth_completed: true
+    gdrive_oauth_method_used: "token"

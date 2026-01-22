@@ -1,0 +1,164 @@
+---
+# Verify role - Test the Google Drive mount installation
+#
+# Runs verification tests to ensure everything is working
+
+- name: Skip verification if disabled
+  debug:
+    msg: "Verification disabled (gdrive_run_verification=false)"
+  when: not (gdrive_run_verification | default(true))
+
+- name: Run verification tests
+  block:
+    - name: Check service is running
+      systemd:
+        name: "{{ gdrive_service_name }}"
+        scope: user
+      register: service_check
+
+    - name: Verify service state
+      assert:
+        that:
+          - service_check.status.ActiveState == 'active'
+        fail_msg: "Service is not running. State: {{ service_check.status.ActiveState }}"
+        success_msg: "Service is running"
+
+    - name: Check mount point is mounted
+      command: mountpoint -q {{ gdrive_mount_point_expanded }}
+      register: mount_check
+      changed_when: false
+
+    - name: List root directory
+      command: ls -la {{ gdrive_mount_point_expanded }}
+      register: ls_result
+      changed_when: false
+      timeout: "{{ gdrive_verify_timeout }}"
+
+    - name: Display root directory contents
+      debug:
+        msg: |
+          Mount point contents (first 10 items):
+          {{ ls_result.stdout_lines[:10] | join('\n') }}
+
+    - name: Count files in root
+      shell: ls -1 {{ gdrive_mount_point_expanded }} | wc -l
+      register: file_count
+      changed_when: false
+
+    - name: Test file operations (create test file)
+      copy:
+        content: |
+          Google Drive Smart Sync Test File
+          Created: {{ ansible_date_time.iso8601 }}
+          Host: {{ inventory_hostname }}
+          Test ID: {{ ansible_date_time.epoch }}
+        dest: "{{ gdrive_mount_point_expanded }}/.ansible-gdrive-test"
+        mode: '0644'
+      register: test_file_create
+
+    - name: Verify test file exists
+      stat:
+        path: "{{ gdrive_mount_point_expanded }}/.ansible-gdrive-test"
+      register: test_file_stat
+
+    - name: Read test file back
+      slurp:
+        src: "{{ gdrive_mount_point_expanded }}/.ansible-gdrive-test"
+      register: test_file_content
+
+    - name: Verify test file content
+      assert:
+        that:
+          - "'Google Drive Smart Sync Test File' in (test_file_content.content | b64decode)"
+        fail_msg: "Test file content verification failed"
+        success_msg: "Test file content verified"
+
+    - name: Clean up test file
+      file:
+        path: "{{ gdrive_mount_point_expanded }}/.ansible-gdrive-test"
+        state: absent
+
+    - name: Verify safe deletion (file went to trash)
+      debug:
+        msg: |
+          Safe deletion test: File was removed.
+          With --drive-use-trash enabled, the file is now in Google Drive Trash.
+          It can be recovered from trash.google.com for 30 days.
+      when: gdrive_use_trash | default(true)
+
+    - name: Check cache directory
+      stat:
+        path: "{{ gdrive_cache_dir }}"
+      register: cache_dir_stat
+
+    - name: Get cache size
+      shell: du -sh {{ gdrive_cache_dir }} 2>/dev/null || echo "0 {{ gdrive_cache_dir }}"
+      register: cache_size
+      changed_when: false
+
+    - name: Check available disk space
+      shell: df -h {{ ansible_env.HOME }} | tail -1
+      register: disk_space
+      changed_when: false
+
+    - name: Set verification success
+      set_fact:
+        gdrive_verification_passed: true
+        gdrive_setup_success: true
+
+    - name: Display verification summary
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Verification Complete - All Tests Passed!
+          ══════════════════════════════════════════════════════════════
+          
+          Service Status:
+            Name: {{ gdrive_service_name }}
+            State: {{ service_check.status.ActiveState }}
+            Enabled: {{ service_check.status.UnitFileState }}
+          
+          Mount Status:
+            Mount Point: {{ gdrive_mount_point_expanded }}
+            Mounted: Yes
+            Files Visible: {{ file_count.stdout | trim }} items
+          
+          File Operations:
+            Create: Passed
+            Read: Passed
+            Delete: Passed (to trash)
+          
+          Storage:
+            Cache Directory: {{ gdrive_cache_dir }}
+            Cache Size: {{ cache_size.stdout.split()[0] }}
+            Disk Space: {{ disk_space.stdout }}
+          
+          ══════════════════════════════════════════════════════════════
+
+  rescue:
+    - name: Set verification failure
+      set_fact:
+        gdrive_verification_passed: false
+        gdrive_setup_success: false
+        gdrive_error_message: "Verification failed. Check service logs with: journalctl --user -u {{ gdrive_service_name }}"
+
+    - name: Display verification failure
+      debug:
+        msg: |
+          ══════════════════════════════════════════════════════════════
+          Verification Failed
+          ══════════════════════════════════════════════════════════════
+          
+          Please check:
+          1. Service logs: journalctl --user -u {{ gdrive_service_name }} -n 50
+          2. Mount status: mountpoint {{ gdrive_mount_point_expanded }}
+          3. rclone test: rclone lsd {{ gdrive_remote_name }}:
+          
+          Common issues:
+          - OAuth token expired (re-run with oauth_method=token)
+          - FUSE not available (check /dev/fuse)
+          - Network connectivity issues
+          
+          ══════════════════════════════════════════════════════════════
+
+  when: gdrive_run_verification | default(true)

@@ -1,0 +1,159 @@
+# Google Drive Smart Sync - Commands Reference
+
+Quick reference for managing your Google Drive mount.
+
+## Service Management
+
+```bash
+# Check status
+systemctl --user status {{ gdrive_service_name }}
+
+# Start service
+systemctl --user start {{ gdrive_service_name }}
+
+# Stop service
+systemctl --user stop {{ gdrive_service_name }}
+
+# Restart service
+systemctl --user restart {{ gdrive_service_name }}
+
+# Enable auto-start
+systemctl --user enable {{ gdrive_service_name }}
+
+# Disable auto-start
+systemctl --user disable {{ gdrive_service_name }}
+```
+
+## Viewing Files
+
+```bash
+# List files
+ls {{ gdrive_mount_point_expanded }}
+
+# List with details
+ls -la {{ gdrive_mount_point_expanded }}
+
+# Find files
+find {{ gdrive_mount_point_expanded }} -name "*.pdf"
+
+# Check disk usage (of cache)
+du -sh {{ gdrive_cache_dir }}
+```
+
+## Logs
+
+```bash
+# View recent logs
+journalctl --user -u {{ gdrive_service_name }} -n 50
+
+# Follow logs in real-time
+journalctl --user -u {{ gdrive_service_name }} -f
+
+# View logs since boot
+journalctl --user -u {{ gdrive_service_name }} -b
+
+# View errors only
+journalctl --user -u {{ gdrive_service_name }} -p err
+```
+
+## Cache Management
+
+```bash
+# Check cache size
+du -sh {{ gdrive_cache_dir }}
+
+# Clear cache (while stopped)
+systemctl --user stop {{ gdrive_service_name }}
+rm -rf {{ gdrive_cache_dir }}/vfs/*
+systemctl --user start {{ gdrive_service_name }}
+```
+
+## rclone Commands
+
+```bash
+# List remote files
+{{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}:
+
+# List with sizes
+{{ gdrive_rclone_path }} ls {{ gdrive_remote_name }}:
+
+# Check configuration
+{{ gdrive_rclone_path }} config show {{ gdrive_remote_name }}
+
+# Test connection
+{{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}: --max-depth 0
+
+# Copy file to Drive
+{{ gdrive_rclone_path }} copy /path/to/file {{ gdrive_remote_name }}:/destination/
+
+# Sync folder to Drive
+{{ gdrive_rclone_path }} sync /local/folder {{ gdrive_remote_name }}:/remote/folder
+```
+
+## Mount Script
+
+```bash
+# Manual mount
+{{ gdrive_bin_dir_expanded }}/rclone-mount.sh mount
+
+# Manual unmount
+{{ gdrive_bin_dir_expanded }}/rclone-mount.sh unmount
+
+# Check mount status
+{{ gdrive_bin_dir_expanded }}/rclone-mount.sh status
+```
+
+## Troubleshooting Commands
+
+```bash
+# Check if mounted
+mountpoint {{ gdrive_mount_point_expanded }}
+
+# Check FUSE
+ls -la /dev/fuse
+
+# Force unmount (if stuck)
+fusermount3 -u {{ gdrive_mount_point_expanded }}
+
+# Check for rclone processes
+pgrep -a rclone
+
+# Kill stuck rclone
+pkill rclone
+
+# Verify OAuth token
+{{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}:
+```
+
+## Ansible Commands
+
+```bash
+# Re-run setup
+ansible-playbook main.yml -l {{ inventory_hostname }}
+
+# Update only
+ansible-playbook playbooks/update.yml -l {{ inventory_hostname }}
+
+# Change OAuth
+ansible-playbook playbooks/change-oauth.yml -l {{ inventory_hostname }}
+
+# Troubleshoot
+ansible-playbook playbooks/troubleshoot.yml -l {{ inventory_hostname }}
+
+# Remove installation
+ansible-playbook playbooks/teardown.yml -l {{ inventory_hostname }}
+```
+
+## Environment Variables
+
+Add to your `~/.bashrc` or `~/.zshrc`:
+
+```bash
+# Add rclone to PATH
+export PATH="{{ gdrive_bin_dir_expanded }}:$PATH"
+
+# Alias for quick access
+alias gdrive="ls {{ gdrive_mount_point_expanded }}"
+alias gdrive-status="systemctl --user status {{ gdrive_service_name }}"
+alias gdrive-logs="journalctl --user -u {{ gdrive_service_name }} -f"
+```

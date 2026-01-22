@@ -1,0 +1,8 @@
+---
+# Defaults for gdrive_verify role
+
+# Run verification tests
+gdrive_run_verification: true
+
+# Timeout for verification operations (seconds)
+gdrive_verify_timeout: 60

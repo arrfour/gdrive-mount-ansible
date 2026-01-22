@@ -1,0 +1,8 @@
+---
+# Defaults for gdrive_docs role
+
+# Generate documentation
+gdrive_generate_docs: true
+
+# Documentation directory
+gdrive_docs_dir: "~/gdrive-docs"

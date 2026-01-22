@@ -1,0 +1,52 @@
+---
+# Test playbook - Syntax and lint checks
+#
+# Usage:
+#   ansible-playbook tests/syntax-check.yml
+
+- name: Syntax Check
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  
+  tasks:
+    - name: Check main playbook syntax
+      command: ansible-playbook --syntax-check {{ playbook_dir }}/../main.yml
+      register: syntax_main
+      changed_when: false
+
+    - name: Check update playbook syntax
+      command: ansible-playbook --syntax-check {{ playbook_dir }}/../playbooks/update.yml
+      register: syntax_update
+      changed_when: false
+
+    - name: Check verify playbook syntax
+      command: ansible-playbook --syntax-check {{ playbook_dir }}/../playbooks/verify.yml
+      register: syntax_verify
+      changed_when: false
+
+    - name: Check change-oauth playbook syntax
+      command: ansible-playbook --syntax-check {{ playbook_dir }}/../playbooks/change-oauth.yml
+      register: syntax_oauth
+      changed_when: false
+
+    - name: Check troubleshoot playbook syntax
+      command: ansible-playbook --syntax-check {{ playbook_dir }}/../playbooks/troubleshoot.yml
+      register: syntax_troubleshoot
+      changed_when: false
+
+    - name: Check teardown playbook syntax
+      command: ansible-playbook --syntax-check {{ playbook_dir }}/../playbooks/teardown.yml
+      register: syntax_teardown
+      changed_when: false
+
+    - name: Display results
+      debug:
+        msg: |
+          Syntax Check Results:
+            main.yml: {{ 'PASS' if syntax_main.rc == 0 else 'FAIL' }}
+            update.yml: {{ 'PASS' if syntax_update.rc == 0 else 'FAIL' }}
+            verify.yml: {{ 'PASS' if syntax_verify.rc == 0 else 'FAIL' }}
+            change-oauth.yml: {{ 'PASS' if syntax_oauth.rc == 0 else 'FAIL' }}
+            troubleshoot.yml: {{ 'PASS' if syntax_troubleshoot.rc == 0 else 'FAIL' }}
+            teardown.yml: {{ 'PASS' if syntax_teardown.rc == 0 else 'FAIL' }}

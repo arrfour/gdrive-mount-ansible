@@ -1,0 +1,9 @@
+---
+# Default variables for Arch Linux
+
+fuse_packages:
+  - fuse3
+
+rclone_package: rclone
+
+epel_required: false

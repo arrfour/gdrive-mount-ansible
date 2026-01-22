@@ -1,0 +1,11 @@
+---
+# Defaults for gdrive_dependencies role
+
+# Minimum rclone version required
+gdrive_rclone_min_version: "1.50.0"
+
+# Install method: package, binary, or auto
+gdrive_rclone_install_method: "auto"
+
+# Binary installation directory
+gdrive_bin_dir: "~/.local/bin"

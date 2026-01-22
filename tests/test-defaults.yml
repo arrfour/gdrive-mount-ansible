@@ -1,0 +1,80 @@
+---
+# Test playbook - Role variable defaults
+#
+# Verifies that all role defaults are properly defined
+
+- name: Test Role Defaults
+  hosts: localhost
+  connection: local
+  gather_facts: true
+
+  vars:
+    # Override prompts for testing
+    oauth_method: "token"
+    gdrive_mount_point: "~/GoogleDrive"
+    gdrive_cache_max_size: "100G"
+
+  tasks:
+    - name: Load common role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/common/defaults/main.yml"
+        name: common_defaults
+
+    - name: Load dependencies role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/gdrive_dependencies/defaults/main.yml"
+        name: deps_defaults
+
+    - name: Load oauth role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/gdrive_oauth/defaults/main.yml"
+        name: oauth_defaults
+
+    - name: Load config role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/gdrive_config/defaults/main.yml"
+        name: config_defaults
+
+    - name: Load mount role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/gdrive_mount/defaults/main.yml"
+        name: mount_defaults
+
+    - name: Load verify role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/gdrive_verify/defaults/main.yml"
+        name: verify_defaults
+
+    - name: Load docs role defaults
+      include_vars:
+        file: "{{ playbook_dir }}/../roles/gdrive_docs/defaults/main.yml"
+        name: docs_defaults
+
+    - name: Load group vars
+      include_vars:
+        file: "{{ playbook_dir }}/../group_vars/all.yml"
+        name: group_vars
+
+    - name: Verify critical variables are defined
+      assert:
+        that:
+          - group_vars.gdrive_mount_point is defined
+          - group_vars.gdrive_remote_name is defined
+          - group_vars.gdrive_vfs_cache_mode is defined
+          - group_vars.gdrive_cache_max_size is defined
+          - group_vars.gdrive_cache_max_age is defined
+          - group_vars.gdrive_use_trash is defined
+          - mount_defaults.gdrive_service_name is defined
+        success_msg: "All critical variables are defined"
+        fail_msg: "Missing critical variable definitions"
+
+    - name: Display loaded defaults
+      debug:
+        msg: |
+          Loaded Variables:
+            Mount point: {{ group_vars.gdrive_mount_point }}
+            Remote name: {{ group_vars.gdrive_remote_name }}
+            Cache mode: {{ group_vars.gdrive_vfs_cache_mode }}
+            Cache size: {{ group_vars.gdrive_cache_max_size }}
+            Service name: {{ mount_defaults.gdrive_service_name }}
+            Use trash: {{ group_vars.gdrive_use_trash }}

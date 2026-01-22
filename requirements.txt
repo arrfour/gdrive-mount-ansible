@@ -1,0 +1,23 @@
+# Ansible requirements for Google Drive Smart Sync Playbook
+
+# Core Ansible
+ansible>=2.14.0
+ansible-core>=2.14.0
+
+# Required collections (installed automatically)
+# ansible-galaxy collection install -r requirements.yml
+
+# Jinja2 templating (included with Ansible but explicit for compatibility)
+Jinja2>=3.0.0
+
+# YAML parsing
+PyYAML>=6.0
+
+# For Ansible Vault
+cryptography>=38.0.0
+
+# Optional: For better SSH performance
+paramiko>=2.12.0
+
+# Optional: For Windows targets (not used in this playbook)
+# pywinrm>=0.4.3

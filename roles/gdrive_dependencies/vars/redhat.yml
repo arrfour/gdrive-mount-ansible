@@ -1,0 +1,11 @@
+---
+# Default variables for RHEL/CentOS/Fedora
+
+fuse_packages:
+  - fuse3
+  - fuse3-libs
+
+rclone_package: rclone
+
+# EPEL may be needed for rclone on RHEL/CentOS
+epel_required: "{{ ansible_distribution in ['RedHat', 'CentOS'] }}"

@@ -1,0 +1,26 @@
+---
+# Defaults for gdrive_mount role
+
+# Service name
+gdrive_service_name: "rclone-gdrive"
+
+# Restart policy
+gdrive_service_restart: "on-failure"
+gdrive_service_restart_sec: 5
+
+# Enable user lingering for persistence
+gdrive_enable_lingering: true
+
+# Mount options
+gdrive_vfs_cache_mode: "writes"
+gdrive_cache_max_size: "100G"
+gdrive_cache_max_age: "720h"
+gdrive_read_ahead: "128M"
+gdrive_dir_cache_time: "5m"
+gdrive_poll_interval: "1m"
+gdrive_buffer_size: "16M"
+gdrive_transfers: 4
+gdrive_log_level: "NOTICE"
+gdrive_use_trash: true
+gdrive_allow_other: false
+gdrive_extra_mount_options: ""

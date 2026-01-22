@@ -1,0 +1,5 @@
+# Ignore host-specific files (may contain tokens)
+*.yml
+!example-host.yml
+
+# Keep example file

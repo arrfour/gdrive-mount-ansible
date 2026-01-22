@@ -1,0 +1,68 @@
+---
+# Config role - Create rclone configuration file
+#
+# Creates and manages the rclone configuration file for Google Drive
+
+- name: Ensure config directory exists
+  file:
+    path: "{{ gdrive_config_dir }}"
+    state: directory
+    mode: '0700'
+
+- name: Check for existing config
+  stat:
+    path: "{{ gdrive_config_dir }}/rclone.conf"
+  register: existing_config
+
+- name: Backup existing config if present
+  copy:
+    src: "{{ gdrive_config_dir }}/rclone.conf"
+    dest: "{{ gdrive_config_dir }}/rclone.conf.backup.{{ ansible_date_time.epoch }}"
+    remote_src: yes
+    mode: '0600'
+  when: existing_config.stat.exists
+
+- name: Create rclone configuration
+  template:
+    src: rclone.conf.j2
+    dest: "{{ gdrive_config_dir }}/rclone.conf"
+    mode: '0600'
+    backup: yes
+  when: not (gdrive_token_valid | default(false))
+
+- name: Set secure permissions on config
+  file:
+    path: "{{ gdrive_config_dir }}/rclone.conf"
+    mode: '0600'
+
+- name: Verify configuration
+  command: >
+    {{ gdrive_rclone_path }} config show {{ gdrive_remote_name }}
+  register: config_show
+  changed_when: false
+  environment:
+    PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+- name: Display configuration summary
+  debug:
+    msg: |
+      ══════════════════════════════════════════════════════════════
+      rclone Configuration Created
+      ══════════════════════════════════════════════════════════════
+        Config file: {{ gdrive_config_dir }}/rclone.conf
+        Permissions: 600 (owner read/write only)
+        Remote name: {{ gdrive_remote_name }}
+        Type: drive (Google Drive)
+      ══════════════════════════════════════════════════════════════
+
+- name: Test Drive access
+  command: >
+    {{ gdrive_rclone_path }} lsd {{ gdrive_remote_name }}: --max-depth 0
+  register: drive_access_test
+  changed_when: false
+  environment:
+    PATH: "{{ gdrive_bin_dir_expanded }}:{{ ansible_env.PATH }}"
+
+- name: Set config success fact
+  set_fact:
+    gdrive_config_valid: true
