@@ -80,11 +80,28 @@
       until: oauth_result.finished
       retries: 60
       delay: 5
+    
+    - name: Debug rclone output
+      debug:
+        var: oauth_result.stdout
+
 
     - name: Parse token from output
       set_fact:
-        gdrive_oauth_token: "{{ oauth_result.stdout | regex_search('Paste the following into your remote machine.*?({.*?})', '\\1') | first | default('') }}"
+        gdrive_oauth_token_raw: "{{ (oauth_result.stdout | regex_search('(?s)({.*?\"access_token\".*?})', '\\1') or ['']) | first }}"
       when: oauth_result.rc == 0
+
+    - name: Normalize token (remove newlines)
+      set_fact:
+        gdrive_oauth_token: >-
+          {% if gdrive_oauth_token_raw is mapping %}
+          {{ gdrive_oauth_token_raw | to_json }}
+          {% else %}
+          {{ gdrive_oauth_token_raw | from_json | to_json }}
+          {% endif %}
+      when: gdrive_oauth_token_raw is defined and gdrive_oauth_token_raw != ''
+      ignore_errors: true
+
 
     - name: Check if token was obtained
       fail:
@@ -92,6 +109,10 @@
       when: gdrive_oauth_token | default('') == ''
 
   rescue:
+    - name: Debug failure
+      debug:
+        var: oauth_result
+
     - name: OAuth failed
       fail:
         msg: |

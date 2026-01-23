@@ -40,10 +40,16 @@ ansible-playbook main.yml
 |--------------|-----------------|--------|
 | Debian 11+/Ubuntu 20.04+ | apt | Fully Supported |
 | RHEL 8+/CentOS Stream 8+ | dnf | Fully Supported |
-| Fedora 38+ | dnf | Fully Supported |
+| Fedora 38+ / Atomic / Silverblue / Bazzite | dnf/rpm-ostree | Fully Supported |
 | Arch Linux/CachyOS | pacman | Fully Supported |
 | Alpine 3.18+ | apk | Supported |
 | openSUSE Leap 15.5+ | zypper | Supported |
+
+### Atomic / Immutable Distros (Silverblue, Bazzite, etc.)
+This playbook automatically handles the nuances of atomic distributions including:
+- Identifies read-only filesystem constraints.
+- Installs the `rclone` binary to `~/.local/bin/` if `/usr/bin` is not writable.
+- Configures systemd user services to reliably locate the `rclone` binary regardless of install path.
 
 ## Usage Modes
 

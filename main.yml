@@ -27,19 +27,19 @@
         Enter choice (browser/token/server)
       private: false
       default: "browser"
-      when: oauth_method is not defined
+
 
     - name: gdrive_mount_point
       prompt: "Enter mount point path"
       private: false
       default: "~/GoogleDrive"
-      when: gdrive_mount_point is not defined
+
 
     - name: gdrive_cache_max_size
       prompt: "Enter maximum cache size (e.g., 50G, 100G)"
       private: false
       default: "100G"
-      when: gdrive_cache_max_size is not defined
+
 
   pre_tasks:
     - name: Display setup information

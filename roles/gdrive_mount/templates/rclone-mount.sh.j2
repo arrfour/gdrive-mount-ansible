@@ -12,7 +12,16 @@ REMOTE="{{ gdrive_remote_name }}"
 MOUNT_POINT="{{ gdrive_mount_point_expanded }}"
 CONFIG_FILE="{{ gdrive_config_dir }}/rclone.conf"
 CACHE_DIR="{{ gdrive_cache_dir }}"
-RCLONE_PATH="{{ gdrive_rclone_path }}"
+# Find rclone binary
+RCLONE_PATH_CANDIDATE="{{ gdrive_rclone_path | default('rclone') }}"
+if [ -x "$RCLONE_PATH_CANDIDATE" ]; then
+    RCLONE_PATH="$RCLONE_PATH_CANDIDATE"
+elif command -v rclone >/dev/null 2>&1; then
+    RCLONE_PATH="$(command -v rclone)"
+else
+    RCLONE_PATH="rclone"
+fi
+
 
 # Ensure PATH includes local bin
 export PATH="{{ gdrive_bin_dir_expanded }}:$PATH"
