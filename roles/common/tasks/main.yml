@@ -120,14 +120,16 @@
     gdrive_bin_dir_expanded: "{{ gdrive_bin_dir | regex_replace('^~', ansible_env.HOME) }}"
     gdrive_docs_dir_expanded: "{{ gdrive_docs_dir | regex_replace('^~', ansible_env.HOME) }}"
 
-- name: Check available disk space
-  shell: df -BG {{ ansible_env.HOME }} | tail -1 | awk '{print $4}' | sed 's/G//'
-  register: available_space
-  changed_when: false
-
-- name: Set disk space fact
+- name: Calculate available disk space natively
   set_fact:
-    gdrive_available_space_gb: "{{ available_space.stdout | int }}"
+    gdrive_available_space_gb: >-
+      {% set mounts = [] %}
+      {% for m in ansible_mounts %}
+      {% if ansible_env.HOME.startswith(m.mount) %}
+      {% set _=mounts.append(m) %}
+      {% endif %}
+      {% endfor %}
+      {{ ((mounts | sort(attribute='mount') | last).size_available / 1073741824) | int }}
 
 - name: Parse cache max size to GB
   set_fact:

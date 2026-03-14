@@ -61,16 +61,12 @@
     scope: user
   register: service_start
 
-- name: Wait for mount to be ready
-  wait_for:
-    path: "{{ gdrive_mount_point_expanded }}"
-    state: present
-    timeout: 30
-  failed_when: false
-
-- name: Check if mount is successful
+- name: Wait for mount to become active
   command: mountpoint -q {{ gdrive_mount_point_expanded }}
   register: mount_check
+  until: mount_check.rc == 0
+  retries: 6
+  delay: 5
   changed_when: false
   failed_when: false
 
